@@ -13,7 +13,7 @@ const bounds=(rects:Rect[]):Rect=>{
   const x=Math.min(...rects.map(r=>r.x)),y=Math.min(...rects.map(r=>r.y));
   return {x,y,w:Math.max(...rects.map(r=>r.x+r.w))-x,h:Math.max(...rects.map(r=>r.y+r.h))-y};
 };
-const shortName=(s:string)=>({'PLASTICOS Y LIMPIEZA':'PLÁSTICOS Y LIMPIEZA','LECHE, HUEVOS QUESOS Y':'LECHE / HUEVOS / QUESOS','PRODUCTOS DE LA SIERRA':'PRODUCTOS DE LA SIERRA','PRODUCTOS NATURALES':'P. NATURALES','TIENDA DE CONVENIENCIA':'CONVENIENCIA','PAPAS Y TUBERCULOS':'PAPAS Y TUBÉRCULOS','ESPECERIA / MOLIDOS':'ESPECIAS / MOLIDOS','JOLLERIA':'JOYERÍA'}[s]??s);
+const shortName=(s:string)=>({'PLASTICOS Y LIMPIEZA':'PLÁSTICOS Y LIMPIEZA','LECHE, HUEVOS QUESOS Y':'LECHE / HUEVOS / QUESOS','PRODUCTOS DE LA SIERRA':'PRODUCTOS DE LA SIERRA','PRODUCTOS NATURALES':'P. NATURALES','TIENDA DE CONVENIENCIA':'CONVENIENCIA','PAPAS Y TUBERCULOS':'PAPAS Y TUBÉRCULOS','ESPECERIA / MOLIDOS':'ESPECIAS / MOLIDOS','JOYERIA':'JOYERÍA'}[s]??s);
 const actionLabel:Record<Accion,string>={separar:'Separar',liberar:'Liberar',vender:'Vender',bloquear:'Bloquear',desbloquear:'Desbloquear'};
 // Tarifario comercial PROMMASA (Nov 2026). Todo en USD con IGV incluido.
 type Tipo={cat:string;area:number;dim:string};
