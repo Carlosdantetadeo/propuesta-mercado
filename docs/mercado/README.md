@@ -166,10 +166,6 @@ Nuevo total de referencia: **683 vendido / 345 disponible** (antes 686/342).
 
 ### Archivos
 
-- `../../supabase/imports/20261128_actualizacion_26_11_vs_28_11.sql`: el `UPDATE` para los 23 puestos de arriba, mismo bloque `do $$ ... end $$` con guarda de **omitir `separado`/`bloqueado`** y chequeo de conteo final 1028. **No ejecutado desde aquí** — pendiente de correr en `lhxcreidqswmbkhsebly`.
+- `../../supabase/imports/20261128_actualizacion_26_11_vs_28_11.sql`: el `UPDATE` para los 23 puestos de arriba, mismo bloque `do $$ ... end $$` con guarda de **omitir `separado`/`bloqueado`** y chequeo de conteo final 1028. **Ya ejecutado por el usuario** en `lhxcreidqswmbkhsebly`; confirmado también en `/admin/puestos`.
 - `puestos-extraidos.csv`: actualizado a esta fuente (683/345); nueva base para el próximo diff. No tiene columna de titular/ocupante, así que el cambio de titular en `A-563`/`A-564` no queda reflejado ahí, solo en el SQL.
 - No se tocó `../../src/data/plano-geometria.json`: ningún código de puesto cambió (solo estado, ocupante y rubro), así que la geometría existente sigue siendo válida.
-
-### Pendiente
-
-- Ejecutar `20261128_actualizacion_26_11_vs_28_11.sql` en Supabase. Hasta entonces, el plano visual y el admin mostrarán el estado anterior (26-11) para estos 23 puestos.
