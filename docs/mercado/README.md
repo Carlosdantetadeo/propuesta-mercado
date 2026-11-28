@@ -147,3 +147,29 @@ Antes de cargar los nombres se corrigió un hueco de seguridad: la columna `ocup
 - `../../supabase/migrations/202611180001_ocupante_solo_admin.sql`: revoca el `select` de la columna `ocupante` para el rol `authenticated` y agrega `puestos_admin()` (security definer), que solo devuelve filas cuando `mi_rol()='admin'`. **Ya ejecutado por el usuario el 2026-11-18** en `lhxcreidqswmbkhsebly`.
 - `../../src/pages/admin/puestos.astro`: ahora carga los datos vía `puestos_admin()` en vez de `select` directo a la tabla (con fallback si la migración todavía no corrió); agrega un botón "Descargar CSV" (exporta lo que esté filtrado en pantalla, incluye ocupante); y corrige un bug donde las acciones de fila (`Marcar ocupado` / `Ver detalles`) se veían como texto plano sin ningún estilo — el `<style>` de la página estaba *scoped* por Astro, pero las filas se inyectan en tiempo de ejecución vía `innerHTML`, y esos elementos nunca reciben el atributo de scope, así que ninguna regla les aplicaba (ni botones ni las etiquetas de estado). Se cambió a `<style is:global>`. Desplegado a producción (Vercel) el 2026-11-18.
 - `../../scripts/prepare-ocupantes-1117.py` → `../../supabase/imports/20261118_ocupantes_desde_tabla.sql`: carga nombre + referencia ("PROMMASA") para los 686 puestos vendidos, desde `NOMBRES`/`APELLIDOS`/`REFERENCIA` de `TABLA_DE_MERCADO_1028-17-11.md`. No hay documento ni teléfono en esa fuente. Solo toca filas con `estado='vendido'` (igual disciplina que las demás cargas masivas). **Ya ejecutado por el usuario el 2026-11-18**, después de la migración anterior.
+
+## Actualización 2026-11-26 — rubro (typo y reconciliación 25-11)
+
+- `../../supabase/imports/20261126_corrige_rubro_joyeria.sql`: corrige el typo de sector `JOLLERIA` → `JOYERIA` en Supabase; unifica `PAPA` / `PAPAS Y TUBERCULOS` en la fuente 25-11 para que coincida con el nombre ya usado en Supabase. `../../src/lib/plano/market-map.ts` gana la entrada `JOYERIA` en el diccionario de nombres cortos (acento para mostrar). **Ya corrido en producción.**
+- `../../supabase/imports/20261126_reconcilia_rubro_1028.sql`: reconcilia el `sector_id` de 34 puestos con `TABLA DE MERCADO 1028 - 25-11.md` (`A-701..710` → GRANOS VERDES, `A-791..800` → CHOCLOS, `A-411..420` y `S-983..986` en sectores nuevos `YUCA / OLLUCO` y `LIBRES`, que no existían). Solo toca `sector_id`, no precio ni estado. **Ya corrido en producción.**
+
+## Actualización 2026-11-28 — diff 26-11 vs 28-11 (`Cambios_Tabla_Mercado_26-11_vs_28-11.pdf`)
+
+El cliente entregó un PDF comparativo entre `TABLA_DE_MERCADO_1028_ACTUALIZADO_AL_26-11.md` y `TABLA_DE_MERCADO_1028_actualizado_28-11.md`. Se verificó fila por fila contra ambos `.md` (no solo se confió en el PDF): coincide exactamente. Sin cambios de precio.
+
+- **4 puestos pasan a vendido** (antes disponibles): `A-422`, `A-424` (PAPAS Y TUBERCULOS, titular LISBETH CARMEN SOTO BACILIO), `A-639`, `A-640` (VERDURAS, titular CHABELA BARZOLA OSORIO).
+- **7 puestos pasan a disponible** (antes vendidos, se limpia ocupante): `A-287`, `A-322`, `A-324`, `A-337`, `A-445`, `A-561`, `A-562`.
+- **2 puestos siguen vendido pero cambian de titular**: `A-563`, `A-564` → KARINA BARZOLA BARZOLA.
+- **10 puestos cambian de rubro** VERDURAS → AJI AMARILLO-ROCOTO-KION (`A-691`..`A-700`). Ese rubro no existía como sector en Supabase; se crea igual que `YUCA / OLLUCO` y `LIBRES` el 2026-11-26 (decisión del cliente, `orden` provisional).
+
+Nuevo total de referencia: **683 vendido / 345 disponible** (antes 686/342).
+
+### Archivos
+
+- `../../supabase/imports/20261128_actualizacion_26_11_vs_28_11.sql`: el `UPDATE` para los 23 puestos de arriba, mismo bloque `do $$ ... end $$` con guarda de **omitir `separado`/`bloqueado`** y chequeo de conteo final 1028. **No ejecutado desde aquí** — pendiente de correr en `lhxcreidqswmbkhsebly`.
+- `puestos-extraidos.csv`: actualizado a esta fuente (683/345); nueva base para el próximo diff. No tiene columna de titular/ocupante, así que el cambio de titular en `A-563`/`A-564` no queda reflejado ahí, solo en el SQL.
+- No se tocó `../../src/data/plano-geometria.json`: ningún código de puesto cambió (solo estado, ocupante y rubro), así que la geometría existente sigue siendo válida.
+
+### Pendiente
+
+- Ejecutar `20261128_actualizacion_26_11_vs_28_11.sql` en Supabase. Hasta entonces, el plano visual y el admin mostrarán el estado anterior (26-11) para estos 23 puestos.
