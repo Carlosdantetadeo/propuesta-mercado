@@ -169,3 +169,101 @@ Nuevo total de referencia: **683 vendido / 345 disponible** (antes 686/342).
 - `../../supabase/imports/20261128_actualizacion_26_11_vs_28_11.sql`: el `UPDATE` para los 23 puestos de arriba, mismo bloque `do $$ ... end $$` con guarda de **omitir `separado`/`bloqueado`** y chequeo de conteo final 1028. **Ya ejecutado por el usuario** en `lhxcreidqswmbkhsebly`; confirmado también en `/admin/puestos`.
 - `puestos-extraidos.csv`: actualizado a esta fuente (683/345); nueva base para el próximo diff. No tiene columna de titular/ocupante, así que el cambio de titular en `A-563`/`A-564` no queda reflejado ahí, solo en el SQL.
 - No se tocó `../../src/data/plano-geometria.json`: ningún código de puesto cambió (solo estado, ocupante y rubro), así que la geometría existente sigue siendo válida.
+
+## Actualización 2026-12-02 — nuevo plano vectorial (`MARKETING Y VENTAS.pdf`) y color por rubro
+
+El cliente entregó `MARKETING Y VENTAS.pdf` (lámina A-1, "PLANO: MARKETING VENTAS"), un plano CAD vectorial — no un escaneo — cuyo tamaño de página (3370.39×1870.87) coincide casi exactamente con el `viewBox` del mapa publicado (3370×1871). Se usó como la nueva fuente visual y de geometría, reemplazando el trazado anterior (que venía de OCR sobre una imagen rasterizada, `26 10 MASTER PLAN DE VENTAS.pdf` del 03/11).
+
+**Verificación de rubros antes de regenerar nada**: se extrajo, por posición de texto y color de relleno vectorial, el rubro de 1008 de los 1028 puestos y se comparó contra `puestos-extraidos.csv` (fuente vigente desde el 28/11). **1004 de 1008 coinciden exactamente** (99.6%) — el plano nuevo confirma el inventario actual, no lo reordena. Quedan 4 discrepancias de baja confianza (mayoría de bloque 60-75%, no 100%): `A-461` (PAPA Y TUBERCULOS → PAPAS Y TUBERCULOS, probablemente un solo rótulo mal leído dentro de un bloque ya mixto a propósito), `S-945`/`S-948` (BANCOS O CAJAS → T. TECNOLOGIA) y `S-965` (FARMACIA → TELEFONIA). **Pendiente de decisión del cliente** antes de tocar `sector_id` en Supabase para esas 4 filas — no se asumió ningún cambio.
+
+Al revisar visualmente la franja de servicios (la zona de menor confianza, ya señalada en la actualización del 03/11) se encontró además que el plano nuevo dibuja el quiebre entre **FARMACIA / TIENDA DE CONVENIENCIA / APUESTAS / LIBRES** en una posición ligeramente distinta a la numeración de `puestos-extraidos.csv` para `S-971`–`S-973`: el rótulo impreso "TIENDA DE CONVENIENCIA" en el plano nuevo parece arrancar una celda antes de donde la tabla lo tiene hoy. No se corrigió a ciegas — queda para que el cliente lo confirme contra el plano físico junto con los 4 puntos anteriores.
+
+**20 códigos no aparecen en el plano nuevo** (`A-491`; `S-978`–`S-986`, APUESTAS/LIBRES; `V-121`–`V-130`, COSTURA) — la misma zona de numeración en disputa ya señalada el 03/11 entre la tabla de ventas y el plano maestro. Conservan su posición y color de zona anteriores sin cambios.
+
+### Geometría regenerada
+
+Con los 1008 puestos resueltos se recalculó `../../src/data/plano-geometria.json` directamente desde los vectores del PDF (método de "pitch" por vecino más cercano, igual familia de técnica que `scripts/merge-plano-ocr.py`): para cada puesto se promedia la distancia a sus vecinos de fila/columna y se dimensiona la celda al 85% de esa distancia. Verificación exhaustiva: 0 pares de puestos con más de 20% de superposición, 0 celdas con área fuera de 30%–300% de la mediana de su bloque. Los 20 códigos sin posición en el PDF nuevo conservan su rect anterior (ningún puesto queda sin dibujar). Mismos 1028 códigos que antes — cero altas, cero bajas.
+
+La geometría anterior era notablemente menos precisa en la franja de servicios (ej. `S-911` se corrigió ~170 unidades en x) — coincide con que esa era la zona digitalizada por OCR con menor confianza desde el 03/11.
+
+### Imagen de fondo reemplazada
+
+`../../public/promarsa/plano-fondo-2026.webp` se regeneró renderizando la página del PDF nuevo a 3x con PyMuPDF y reduciendo con LANCZOS a 3370×1871 (mismo tamaño exacto que la imagen anterior), igual método que `scripts/extract-plan.py`. `../../public/promarsa/plano-original.pdf` (el enlace "Plano original ↗" del pie del mapa) también se actualizó al PDF nuevo.
+
+### Color por rubro (zona, no puesto)
+
+Se agregó una capa `#map-sector-wash` (debajo de los puestos, en `MarketMap.astro` / `market-map.ts`) que tiñe el polígono de cada sector con un color de "familia" — 8 colores categóricos validados con el validador de paletas accesibles del repo (separación CVD y contraste verificados). El color de **estado** del puesto (disponible/vendido/separado/bloqueado) no cambia; sigue siendo lo único que se pinta sobre el puesto mismo.
+
+Los contornos de zona se calcularon agrupando por cercanía los puestos de cada rubro en la geometría nueva (excluyendo los 20 códigos sin posición real, para no heredar cajas obsoletas). `COSTURA`, `APUESTAS` y `LIBRES` quedan sin tinte por ahora porque sus puestos están en la zona de numeración en disputa — se completan cuando se resuelva esa disputa.
+
+Se eliminó la capa de texto `#map-rubros` (61 `<text>` con coordenadas fijas a mano) en vez de reposicionarla: el plano nuevo ya imprime los nombres de rubro en negrita sobre cada bloque, con mejor tipografía y cobertura que la capa manual anterior — mantenerla duplicaba el texto. Mismo criterio que ya se había aplicado una vez en este componente (ver comentario en `market-map.ts`: la imagen de fondo con rótulos impresos no necesita rótulos propios encima).
+
+### Archivos
+
+- `../../supabase/imports/20261201_color_por_rubro.sql`: asigna el color de familia a los ~50 sectores (todos nacieron en `#64748b`, gris placeholder, desde el import inicial del 21/10 y nunca se habían coloreado). Incluye verificación final de sectores que no hicieron match. **Ya ejecutado por el usuario el 2026-12-04** en `lhxcreidqswmbkhsebly`. Verificado: solo quedan en gris los sectores sin puestos (`EMBUTIDOS`, `OLLUCO`, `YUCA`, `REGALO`, huérfanos de fusiones anteriores) y el placeholder `Sin asignar`.
+- `../../supabase/imports/20261202_contorno_por_rubro.sql`: puebla `sectores.contorno` con los polígonos calculados; antes todos tenían `'[]'::jsonb`. **Ya ejecutado por el usuario el 2026-12-04** en `lhxcreidqswmbkhsebly`. Verificado: solo quedan sin contorno `COSTURA`, `APUESTAS`, `LIBRES` (numeración en disputa, como se esperaba), los mismos sectores huérfanos sin puestos, y `Sin asignar`. `TIENDA DE CONVENIENCIA` sí recibió contorno correctamente.
+- `../../src/data/plano-geometria.json`, `../../public/promarsa/plano-fondo-2026.webp`, `../../public/promarsa/plano-original.pdf`: reemplazados como se describe arriba.
+- `../../src/components/plano/MarketMap.astro`, `../../src/lib/plano/market-map.ts`, `../../src/styles/market-map.css`: capa `#map-sector-wash` agregada; capa `#map-rubros` vaciada.
+
+### Pendiente
+
+- Confirmar con el cliente las 4 discrepancias de rubro de baja confianza y el quiebre `S-971`–`S-973` antes de tocar `sector_id` en Supabase (no incluido en ningún SQL de esta actualización — son solo color/contorno/geometría/imagen).
+- Resolver la numeración en disputa de `COSTURA` (`V-121`–`V-130`) y `APUESTAS`/`LIBRES` (`S-978`–`S-986`) contra el plano físico, para poder trazarles geometría y contorno reales (hoy quedan sin tinte de zona).
+
+## Actualización 2026-12-03 — plano final (`MASTER PLAN 1 DIC`) y tabla `liberación de puestos`
+
+El cliente indicó que `MASTER PLAN 1 DIC (2).pdf` ("PLANO EXCLUSIVO DE VENTAS", PROMMASA) es el plano definitivo de trabajo, y entregó `TABLA DE MERCADO 1028 - ULTIMO ACTUALIZADO 03-12 (LIBERACIÓN DE PUESTOS).xlsx` (exportada también como `.md`) como la fuente de datos más reciente.
+
+A diferencia de `MARKETING Y VENTAS.pdf` (vectorial), este plano nuevo es una imagen rasterizada (0 texto/vectores extraíbles) — no se pudo instalar Tesseract OCR en esta máquina (requiere permisos de administrador), así que la lectura se hizo visualmente, bloque por bloque, con capturas en alta resolución. Dado el volumen (1028 puestos), se cubrió en profundidad la zona de alimentos y toda la franja de servicios/boutique (238 códigos verificados directamente), no los 1028 uno por uno.
+
+**Esto resuelve, de dos formas independientes, el quiebre de servicios que había quedado pendiente de la actualización anterior**: tanto la lectura visual del plano nuevo como el diff de texto contra la tabla `03-12` coinciden exactamente en los nuevos límites de zona:
+
+| Zona | Rango nuevo (plano + tabla 03-12) | Rango anterior en la base |
+|---|---|---|
+| BANCOS O CAJAS | `S-939`–`S-948` | `S-945`–`S-954` |
+| TELEFONIA | `S-949`–`S-955` | `S-955`–`S-964` |
+| FARMACIA | `S-956`–`S-965` | `S-965`–`S-972` |
+| TIENDA DE CONVENIENCIA | `S-966`–`S-970` | `S-973`–`S-977` |
+| APUESTAS | `S-971`–`S-973` | `S-978`–`S-982` |
+| T. TECNOLOGIA | `S-974`–`S-977` | (no existía en este tramo; antes en `S-942`–`S-944`) |
+
+El rubro **"LIBRES"** (antes en `S-983`–`S-986`) no aparece en ningún punto revisado del plano ni de la tabla nueva — desaparece de esta franja.
+
+**`A-491` (LIMONES) está completo en este plano nuevo** — el hueco que tenía `MARKETING Y VENTAS.pdf` ahí era un error de tipeo específico de *ese* PDF (el arquitecto repitió "A-497" dos veces en vez de escribir "A-491" una vez), no un problema de la base.
+
+**El rubro "MALETA" desaparece por completo de la tabla nueva** (0 ocurrencias): el plano nuevo imprime "COSTURA" sobre `V-211`–`V-220`, el rango que la base tenía como MALETA. `V-121`–`V-130` (COSTURA en la base actual) sigue sin trazarse en ningún plano visto hasta ahora — pendiente real, no se inventó su ubicación.
+
+**Diff completo de la tabla `03-12` contra `puestos-extraidos.csv`** (snapshot del 28-11): 1028 códigos en ambas, sin altas ni bajas, sin cambios de precio.
+
+- **85 cambios de rubro** — incluye la reconciliación de `A-701`–`710`/`A-791`–`800` que ya se había aplicado en producción el 2026-11-26 (el CSV de referencia local nunca se actualizó con ese cambio, así que reaparece aquí; volver a aplicarlo es inofensivo), todo el reordenamiento de la franja de servicios de la tabla de arriba, y `V-211`–`220` MALETA → COSTURA.
+- **78 cambios de estado**: 34 pasan a VENDIDO (con comprador, tomado de NOMBRES/APELLIDOS/REFERENCIA de la fuente) y 44 pasan a DISPONIBLE (se limpia ocupante).
+
+### Archivos
+
+- `../../trabajo JOHANA mejorado/TABLA_DE_MERCADO_1028_ultimo_actualizado_03-12_liberacion_de_puestos.md`: fuente de esta actualización.
+- `../../supabase/imports/20261203_sync_tabla_1028_liberacion_puestos.sql`: el `UPDATE` para los 146 puestos afectados (85 rubro + 78 estado, con solape), mismo bloque `do $$ ... end $$` con guarda de **omitir `separado`/`bloqueado`** y chequeo de conteo final 1028. **Ya ejecutado por el usuario el 2026-12-04** en `lhxcreidqswmbkhsebly` ("Success. No rows returned" — confirma que el conteo final dio 1028 exacto, si no el bloque habría abortado con excepción).
+
+`../../docs/mercado/puestos-extraidos.csv` regenerado desde la tabla `03-12` (673 vendido / 355 disponible); verificado con un diff de ida y vuelta contra la fuente que da 0 diferencias. Es la nueva base para el próximo diff.
+
+### Pendiente
+
+- Ninguno de esta actualización. Quedan los pendientes de más arriba: ubicación real de `V-121`–`130` (COSTURA) y del tramo `S-978`–`986` (antes APUESTAS/LIBRES).
+- Las 4 discrepancias de baja confianza de la actualización anterior (`A-461`, `S-945`, `S-948`, `S-965` contra `MARKETING Y VENTAS.pdf`) quedan superadas por este hallazgo: la franja de servicios completa se reordenó, confirmado contra el plano definitivo — no hace falta seguir investigando esos 4 puntualmente.
+- Seguir sin resolver: ubicación real de `V-121`–`130` (COSTURA) y de `APUESTAS`/`LIBRES` tal como estaban en `S-978`–`986` (ninguno de los dos aparece trazado en el plano definitivo todavía).
+
+## Actualización 2026-12-05 — mínimas modificaciones del master plan sobre el plano existente (no se reemplaza el plano)
+
+Decisión del cliente: **no** reemplazar todo el plano por `MASTER PLAN 1 DIC` (ese PDF es una imagen rasterizada sin texto/vectores; reubicar los 1028 puestos a su espacio de coordenadas no se puede hacer con precisión sin el archivo CAD ni OCR — se verificó: una transformación afín da ~100 pt de error ≈ 3-4 puestos fuera de lugar, y la segmentación por color falla en los bloques pálidos). Como las modificaciones del master plan son pocas y las posiciones físicas no cambian, se mantiene el plano que ya teníamos y solo se aplican esos cambios puntuales.
+
+**Zonas de color (contorno)** — `../../supabase/imports/20261204_recontorno_servicios_reordenados.sql`: recalcula el contorno de los 19 sectores afectados por el reordenamiento de servicios (`S-939`–`977`), `COSTURA` (absorbió `MALETA`, que se vacía) y `GRANOS VERDES`/`CHOCLO`. Mantiene la geometría del plano existente; solo reasigna estas zonas. **Ya ejecutado por el usuario el 2026-12-05** en `lhxcreidqswmbkhsebly`.
+
+**Etiquetas de la imagen de fondo** — `../../public/promarsa/plano-fondo-2026.webp` retocada con PIL (Arial Bold Italic, calibrado al tamaño del texto existente) para calzar con el master plan. Al comparar el fondo (render de `MARKETING Y VENTAS.pdf`) contra el master plan, los encabezados del grid (incl. `GRANOS VERDES`, `CHOCLO`, `COSTURA`) **ya coincidían** — el `MALETA` solo existía en la base, no en los planos. Los únicos retoques necesarios fueron en las dos franjas de servicios:
+- Franja superior: `LIBRES` → `T. TECNOLOGIA` (sobre `S-974`–`977`).
+- Franja inferior: `VARIOS` → `ARTICULOS PARA MASCOTAS` (sobre `S-911`–`912`).
+- Franja inferior: se borró el `T. TECNOLOGIA` sobrante del extremo derecho (sin celdas; `T. TECNOLOGIA` ahora vive en la franja superior).
+
+Todo verificado visualmente con recortes en alta resolución antes de reemplazar el asset. No se tocó geometría, código ni otros rótulos.
+
+### Pendiente
+
+- Commit + deploy (Vercel) para que el fondo retocado salga en vivo.
