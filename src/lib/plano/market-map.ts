@@ -69,8 +69,9 @@ export async function startMarketMap(opts?:{admin?:boolean}){
   const canManage=()=>admin;
   function renderActions(p:Puesto){
     const box=document.getElementById('detail-actions');if(!box)return;
-    const open:('separar'|'liberar')[]=p.estado==='disponible'?['separar']:p.estado==='separado'?['liberar']:[];
-    const adminExtra=provider.role==='admin'?acciones(p,'admin','').filter(a=>needsMotivo.has(a)):[];
+    // "Separar" y "Bloquear" se ocultan del plano por pedido del cliente.
+    const open:('separar'|'liberar')[]=p.estado==='separado'?['liberar']:[];
+    const adminExtra=provider.role==='admin'?acciones(p,'admin','').filter(a=>needsMotivo.has(a)&&a!=='bloquear'):[];
     box.innerHTML=open.map(a=>`<button type="button" data-kind="open" data-action="${a}" class="detail-action-btn">${actionLabel[a]}</button>`).join('')
       +adminExtra.map(a=>`<button type="button" data-kind="admin" data-action="${a}" class="detail-action-btn warn">${actionLabel[a]}</button>`).join('')
       +(provider.role==='admin'?`<label class="detail-assign">Mover a sector<select id="assign-sector-select"><option value="">—</option>${[...sectores.values()].map(s=>`<option value="${esc(s.id)}" ${s.id===p.sector_id?'selected':''}>${esc(shortName(s.nombre))}</option>`).join('')}</select></label>`:'')
