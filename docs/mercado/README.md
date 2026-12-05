@@ -267,3 +267,26 @@ Todo verificado visualmente con recortes en alta resolución antes de reemplazar
 ### Pendiente
 
 - Commit + deploy (Vercel) para que el fondo retocado salga en vivo.
+
+## Actualización 2026-12-05 (tarde) — el plano pasa a dibujarse desde el CAD `5dic master plan.dwg`
+
+Decisión del cliente: el dibujo sale del DWG del 5-DIC y los textos, del `MASTER PLAN 1 DIC`. No hay PDF ploteado, así que el fondo se renderizó directamente desde el CAD.
+
+**Conversión.** El DWG (AutoCAD 2018, AC1032) se convirtió a DXF con LibreDWG 0.15 (`dwg2dxf`, binario oficial win64 verificado por SHA256) y se renderizó con `ezdxf` (backend PyMuPDF). Scripts en `../../scripts/dwg-5dic/`.
+
+**Contenido del DWG frente al plano anterior.** Es el mismo dibujo que `MARKETING Y VENTAS.pdf`, actualizado: los mismos 1008 códigos de puesto, en las mismas posiciones. La transformación DWG→mapa, ajustada sobre 955 etiquetas «A-»/«V-»/… contra el PDF anterior, tiene error 0,0 (máx. 0,29 pt): `x = 10.896·X − 54715.675`, `y = −10.896·Y + 89028.397`. Tampoco están dibujados en el DWG: `V-121`–`130` (COSTURA) ni `S-978`–`986`. Conservan su rectángulo anterior.
+
+**Arreglos de render.** Son necesarios para que el resultado se parezca al ploteo de AutoCAD:
+- Se respeta el orden de dibujo del CAD (`draw_layout` con filtro, no `draw_entities`). Así los rellenos no tapan los códigos y el fondo sale blanco.
+- 169 sombreados con estilo «outer» cuyas celdas no tienen la marca de borde externo (AutoCAD las rellena; ezdxf las omitía, por ejemplo `A-851`–`858` y `S-911`–`916`) se pasan a estilo normal.
+- Los 52 rótulos de rubro (MTEXT con formato inline `\fArial|b1|i1`) se pasan a un estilo `HDR_BI` (arialbi.ttf). Sin esto, ezdxf los dibujaba sin cursiva y con las palabras pegadas.
+
+**Textos según el master plan 1-DIC**, aplicados en el DXF antes de renderizar: `LIBRES` → `T. TECNOLOGIA` (franja superior), `VARIOS` → `ARTICULOS PARA MASCOTAS` (franja inferior) y se borra el `T. TECNOLOGIA` sobrante del extremo inferior derecho. El resto de rótulos del DWG ya coincidía. Los colores son los del DWG; por ejemplo, `S-971`–`973` (APUESTAS) se ve amarillo, como en el CAD.
+
+**A-491 / A-497.** El CAD repite la etiqueta «A-497» donde va `A-491` (el master plan 1-DIC sí trae `A-491`). En el render se corrige la etiqueta. En `../../src/data/plano-geometria.json` había quedado heredado el error: `A-497` estaba en la celda de `A-491` (y=419,2) y `A-491` fuera del grid (y=326,5, sobre la franja de servicios). Se corrige: `A-491` → (1469,9; 419,2) y `A-497` → (1469,9; 517,3), a la izquierda de `A-498`.
+
+### Archivos
+- `../../public/promarsa/plano-fondo-2026.webp`: render del DWG en 3370×1871 (render 3x, ajuste afín exacto al espacio del mapa, LANCZOS). Verificado con la superposición de la geometría: cada celda cae sobre su puesto.
+- `../../public/promarsa/plano-original.pdf` (enlace «Plano original ↗»): PDF vectorial del render del DWG, con los textos del 1-DIC.
+- `../../src/data/plano-geometria.json`: `source` actualizado y corrección `A-491`/`A-497`. Las demás posiciones no cambian.
+- No hay SQL nuevo: ni códigos, ni estados, ni rubros cambian. Si se quiere, se puede recalcular el contorno de `LIMONES` para que `A-491` entre en él.
