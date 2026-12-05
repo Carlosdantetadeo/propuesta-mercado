@@ -1,0 +1,105 @@
+---
+// Entorno ilustrado del plano (solo decorativo): Av. Alfredo Mendiola /
+// Panamericana Norte a la izquierda y Ca. Los Talleres a la derecha, como en
+// el MASTER PLAN 1 DIC. Se dibuja en los márgenes blancos del fondo, sin tocar
+// el edificio ni los puestos (izq. x<236, der. x>3140 en coordenadas del mapa).
+const Y0 = -700, Y1 = 2600; // más allá del plano para que la vía no "termine" al hacer paneo
+
+type Road = { x: number; w: number; name: string; side: 'left' | 'right' };
+const roads: Road[] = [
+  { x: 0, w: 150, name: 'AV. ALFREDO MENDIOLA · PANAMERICANA NORTE', side: 'left' },
+  { x: 3200, w: 170, name: 'CA. LOS TALLERES', side: 'right' },
+];
+const berms = [{ x: 158, w: 78 }, { x: 3142, w: 50 }];
+
+// Pseudoaleatorio determinista: el SVG sale igual en cada build.
+let seed = 7;
+const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+
+const trees: { x: number; y: number; r: number; c: string }[] = [];
+const greens = ['#3f8f3a', '#4c9f41', '#2f7d35', '#5aa845'];
+for (const b of berms) {
+  for (let y = Y0 + 20; y < Y1; y += 44 + rnd() * 18) {
+    trees.push({ x: b.x + b.w / 2 + (rnd() - 0.5) * (b.w - 34), y, r: 15 + rnd() * 7, c: greens[Math.floor(rnd() * greens.length)] });
+  }
+}
+
+const colors = ['#f4f4f2', '#c9ced3', '#d23b32', '#2b5fa8', '#1f2328', '#f2c230', '#f4f4f2', '#7a8591', '#f2c230', '#2e7d4f'];
+type Car = { x: number; dir: 'down' | 'up'; dur: number; delay: number; color: string; truck: boolean };
+const cars: Car[] = [];
+for (const r of roads) {
+  const half = (r.w - 14) / 2; // dos calzadas y separador central
+  const lanes = [
+    { x: r.x + half * 0.28, dir: 'down' as const }, { x: r.x + half * 0.74, dir: 'down' as const },
+    { x: r.x + half + 14 + half * 0.26, dir: 'up' as const }, { x: r.x + half + 14 + half * 0.72, dir: 'up' as const },
+  ];
+  for (const l of lanes) {
+    const n = 3;
+    const dur = 22 + rnd() * 12;
+    for (let i = 0; i < n; i++) {
+      cars.push({ x: l.x, dir: l.dir, dur, delay: -(dur / n) * i - rnd() * 3, color: colors[Math.floor(rnd() * colors.length)], truck: rnd() < 0.12 });
+    }
+  }
+}
+const f = (n: number) => n.toFixed(1);
+---
+<g id="map-surroundings" aria-hidden="true">
+  <defs>
+    <symbol id="sur-car" viewBox="-12 -24 24 48" overflow="visible">
+      <ellipse cx="1.5" cy="2" rx="11.5" ry="23" fill="#000" opacity=".22"/>
+      <rect x="-10" y="-22" width="20" height="44" rx="6" fill="currentColor" stroke="#1a1d21" stroke-width="1"/>
+      <rect x="-8" y="-11" width="16" height="9" rx="2.5" fill="#28323d"/>
+      <rect x="-8" y="10" width="16" height="6" rx="2" fill="#28323d"/>
+      <rect x="-7.5" y="-1" width="15" height="10" rx="2" fill="currentColor" opacity=".85"/>
+      <rect x="-8.5" y="19" width="4" height="2" rx="1" fill="#ffe9a8"/><rect x="4.5" y="19" width="4" height="2" rx="1" fill="#ffe9a8"/>
+      <rect x="-8.5" y="-21" width="4" height="2" rx="1" fill="#c0312b"/><rect x="4.5" y="-21" width="4" height="2" rx="1" fill="#c0312b"/>
+    </symbol>
+    <symbol id="sur-truck" viewBox="-13 -40 26 80" overflow="visible">
+      <rect x="-10" y="-36" width="24" height="78" rx="3" fill="#000" opacity=".2"/>
+      <rect x="-12" y="-38" width="24" height="56" rx="2" fill="#eef0f1" stroke="#1a1d21" stroke-width="1"/>
+      <rect x="-11" y="20" width="22" height="18" rx="4" fill="currentColor" stroke="#1a1d21" stroke-width="1"/>
+      <rect x="-9" y="29" width="18" height="6" rx="2" fill="#28323d"/>
+    </symbol>
+  </defs>
+
+  <!-- Pavimento alrededor del edificio (tapa el marco de lámina del CAD); no llega al edificio ni a los rótulos -->
+  <rect x="150" y={Y0} width="3050" height={322 - Y0} fill="#e6e4de"/>
+  <rect x="150" y="1484" width="3050" height={Y1 - 1484} fill="#e6e4de"/>
+  {roads.map((r) => {
+    const half = (r.w - 14) / 2;
+    return (
+      <g class="sur-road">
+        <rect x={r.x} y={Y0} width={r.w} height={Y1 - Y0} fill="#4a4f55"/>
+        <rect x={r.x + half} y={Y0} width="14" height={Y1 - Y0} fill="#7fb069"/>
+        <rect x={r.x + half + 2} y={Y0} width="10" height={Y1 - Y0} fill="#93c47d"/>
+        <line x1={r.x + half / 2} x2={r.x + half / 2} y1={Y0} y2={Y1} class="sur-lane"/>
+        <line x1={r.x + half + 14 + half / 2} x2={r.x + half + 14 + half / 2} y1={Y0} y2={Y1} class="sur-lane"/>
+        <line x1={r.x + 3} x2={r.x + 3} y1={Y0} y2={Y1} class="sur-edge"/>
+        <line x1={r.x + r.w - 3} x2={r.x + r.w - 3} y1={Y0} y2={Y1} class="sur-edge"/>
+      </g>
+    );
+  })}
+  <rect x="150" y={Y0} width="8" height={Y1 - Y0} fill="#d9d6cf"/>
+  <rect x="3192" y={Y0} width="8" height={Y1 - Y0} fill="#d9d6cf"/>
+  {berms.map((b) => <rect x={b.x} y={Y0} width={b.w} height={Y1 - Y0} fill="#cfe3b8"/>)}
+
+  <text class="sur-street" transform="translate(19 930) rotate(-90)">AV. ALFREDO MENDIOLA</text>
+  <text class="sur-street sm" transform="translate(128 930) rotate(-90)">PANAMERICANA NORTE</text>
+  <text class="sur-street" transform="translate(3220 930) rotate(90)">CA. LOS TALLERES</text>
+
+  {cars.map((c) => (
+    <g transform={`translate(${f(c.x)} 0)`}>
+      <g class={`sur-car ${c.dir}`} style={`animation-duration:${f(c.dur)}s;animation-delay:${f(c.delay)}s;color:${c.color}`}>
+        <use href={c.truck ? '#sur-truck' : '#sur-car'} x={c.truck ? -13 : -12} y={c.truck ? -40 : -24} width={c.truck ? 26 : 24} height={c.truck ? 80 : 48} transform={c.dir === 'up' ? 'rotate(180)' : undefined}/>
+      </g>
+    </g>
+  ))}
+
+  {trees.map((t) => (
+    <g class="sur-tree">
+      <circle cx={f(t.x + 3)} cy={f(t.y + 4)} r={f(t.r)} fill="#000" opacity=".16"/>
+      <circle cx={f(t.x)} cy={f(t.y)} r={f(t.r)} fill={t.c}/>
+      <circle cx={f(t.x - t.r * 0.3)} cy={f(t.y - t.r * 0.3)} r={f(t.r * 0.55)} fill="#fff" opacity=".14"/>
+    </g>
+  ))}
+</g>

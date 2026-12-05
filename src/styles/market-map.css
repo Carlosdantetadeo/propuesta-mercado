@@ -53,3 +53,16 @@
 #action-confirm-cancel{background:#f1f5ef;color:#4a5750}
 .action-error{flex-basis:100%;font-size:12px;color:#ae3734;background:#fff0ef;border:1px solid #f3cdca;border-radius:8px;padding:8px 10px;margin:0}
 @media(max-width:850px){.account-badge{font-size:10px;gap:7px;padding:4px 4px 4px 10px}.account-badge button{padding:4px 9px;font-size:10px}.login-form{padding:22px 18px}}
+
+/* Entorno ilustrado (vías y autos del master plan) */
+#map-surroundings{pointer-events:none}
+.sur-lane{stroke:#f4f4ef;stroke-width:2.2;stroke-dasharray:22 18;opacity:.85}
+.sur-edge{stroke:#f4f4ef;stroke-width:1.6;opacity:.7}
+.sur-street{fill:#fff;font-family:'Oswald',sans-serif;font-weight:600;font-size:24px;letter-spacing:7px;text-anchor:middle;dominant-baseline:middle;opacity:.9}
+.sur-street.sm{font-size:16px;letter-spacing:5px;fill:#ffe08a}
+.sur-car{animation-timing-function:linear;animation-iteration-count:infinite;will-change:transform}
+.sur-car.down{animation-name:sur-drive-down}
+.sur-car.up{animation-name:sur-drive-up}
+@keyframes sur-drive-down{from{transform:translateY(-500px)}to{transform:translateY(2400px)}}
+@keyframes sur-drive-up{from{transform:translateY(2400px)}to{transform:translateY(-500px)}}
+@media(prefers-reduced-motion:reduce){.sur-car{animation-play-state:paused}}
