@@ -290,3 +290,7 @@ Decisión del cliente: el dibujo sale del DWG del 5-DIC y los textos, del `MASTE
 - `../../public/promarsa/plano-original.pdf` (enlace «Plano original ↗»): PDF vectorial del render del DWG, con los textos del 1-DIC.
 - `../../src/data/plano-geometria.json`: `source` actualizado y corrección `A-491`/`A-497`. Las demás posiciones no cambian.
 - No hay SQL nuevo: ni códigos, ni estados, ni rubros cambian. Si se quiere, se puede recalcular el contorno de `LIMONES` para que `A-491` entre en él.
+
+### COSTURA: se quitan del mapa las posiciones provisionales de `V-121`–`130`
+
+En el plano DWG del 5-DIC, `COSTURA` ocupa solo `V-211`–`220`; su contorno de color ya estaba ahí (`20261204`). `V-121`–`130`, también COSTURA y disponibles en la base, no existen en el DWG ni en el master plan. Sus rectángulos eran posiciones heredadas e inventadas, encima del edificio administrativo y solapadas con `V-119`/`V-120`. Se borran de `../../src/data/plano-geometria.json`: el mapa ya no los dibuja y avisa «10 puestos pendientes de ubicar». Siguen en la base, y al buscarlos se abre su ficha. Se volverán a dibujar cuando el cliente indique su ubicación física. (`S-978`–`986` están en la misma situación: hoy flotan sobre el plano, por encima de la franja superior de servicios.)
