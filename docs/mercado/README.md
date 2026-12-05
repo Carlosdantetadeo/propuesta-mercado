@@ -294,3 +294,7 @@ Decisión del cliente: el dibujo sale del DWG del 5-DIC y los textos, del `MASTE
 ### COSTURA: se quitan del mapa las posiciones provisionales de `V-121`–`130`
 
 En el plano DWG del 5-DIC, `COSTURA` ocupa solo `V-211`–`220`; su contorno de color ya estaba ahí (`20261204`). `V-121`–`130`, también COSTURA y disponibles en la base, no existen en el DWG ni en el master plan. Sus rectángulos eran posiciones heredadas e inventadas, encima del edificio administrativo y solapadas con `V-119`/`V-120`. Se borran de `../../src/data/plano-geometria.json`: el mapa ya no los dibuja y avisa «10 puestos pendientes de ubicar». Siguen en la base, y al buscarlos se abre su ficha. Se volverán a dibujar cuando el cliente indique su ubicación física. (`S-978`–`986` están en la misma situación: hoy flotan sobre el plano, por encima de la franja superior de servicios.)
+
+### APUESTAS/LIBRES: se quitan del mapa las posiciones provisionales de `S-978`–`986`
+
+Mismo caso que `V-121`–`130`. No existen en el DWG del 5-DIC ni en el master plan; APUESTAS ocupa `S-971`–`973` y LIBRES desaparece de la franja. Sus rectángulos flotaban fuera del plano, por encima de la franja superior de servicios. Se borran de `plano-geometria.json`, a pedido del cliente: el mapa avisa «19 puestos pendientes de ubicar» y los puestos siguen en la base.
