@@ -131,8 +131,25 @@ export async function startMarketMap(opts?:{admin?:boolean}){
     if(canManage())renderActions(p);
     if(zoom){const r=geometry[p.codigo];if(r)camera.fit({x:r.x-110,y:r.y-110,w:r.w+220,h:r.h+220});}
   }
+  let washDrawn=false;
+  function drawSectorWash(data:Snapshot){
+    if(washDrawn)return; // Los contornos no cambian en vivo; se dibujan una sola vez.
+    const wash=document.getElementById('map-sector-wash');if(!wash)return;
+    const parts:string[]=[];
+    for(const s of data.sectores){
+      const polys=s.contorno as unknown as number[][][];
+      if(!Array.isArray(polys)||!polys.length)continue;
+      for(const ring of polys){
+        if(!Array.isArray(ring)||ring.length<3)continue;
+        const points=ring.map(pt=>`${pt[0]},${pt[1]}`).join(' ');
+        parts.push(`<polygon points="${esc(points)}" fill="${esc(s.color)}"/>`);
+      }
+    }
+    if(parts.length){wash.innerHTML=parts.join('');washDrawn=true;}
+  }
   function render(data:Snapshot){
     puestos=data.puestos;sectores=new Map(data.sectores.map(s=>[s.id,s]));
+    drawSectorWash(data);
     const selector=$<HTMLSelectElement>('map-sector'),previous=selector.value;
     selector.innerHTML='<option value="">Todos los sectores</option>'+data.sectores.map(s=>`<option value="${esc(s.id)}">${esc(shortName(s.nombre))}</option>`).join('');selector.value=previous;
     $('count-free').textContent=String(puestos.filter(p=>p.estado==='disponible').length);
