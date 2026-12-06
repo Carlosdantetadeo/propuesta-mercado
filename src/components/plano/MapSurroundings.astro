@@ -47,6 +47,11 @@ const f = (n: number) => n.toFixed(1);
 // DWG 5-DIC, en coordenadas del mapa). Cada par de columnas va espalda con
 // espalda con una vereda al medio: la trompa mira al pasillo exterior.
 import parking from '../../data/estacionamiento-autos.json';
+// Camiones: posición y orientación (ángulo hacia la cabina) de los 23 bloques
+// 'ca_v_cam29' del DWG 5-DIC: estacionamiento, andenes y patio de maniobras.
+import camiones from '../../data/estacionamiento-camiones.json';
+const cabColors = ['#2b5fa8', '#d23b32', '#f4f4f2', '#2e7d4f', '#f2c230', '#1f2328'];
+const trucks = (camiones as number[][]).map(([x, y, a], i) => ({ x, y, a, cab: cabColors[i % cabColors.length] }));
 const leftCols = [2578, 2771, 2964];
 const parked = (parking as number[][]).map(([x, y], i) => ({
   x, y,
@@ -64,6 +69,14 @@ const parked = (parking as number[][]).map(([x, y], i) => ({
       <rect x="-7.5" y="-1" width="15" height="10" rx="2" fill="currentColor" opacity=".85"/>
       <rect x="-8.5" y="19" width="4" height="2" rx="1" fill="#ffe9a8"/><rect x="4.5" y="19" width="4" height="2" rx="1" fill="#ffe9a8"/>
       <rect x="-8.5" y="-21" width="4" height="2" rx="1" fill="#c0312b"/><rect x="4.5" y="-21" width="4" height="2" rx="1" fill="#c0312b"/>
+    </symbol>
+    <symbol id="sur-lorry" viewBox="-46 -13 92 26" overflow="visible">
+      <rect x="-43" y="-10" width="90" height="25" rx="3" fill="#000" opacity=".2"/>
+      <rect x="-44" y="-12" width="66" height="24" rx="2" fill="#f7f7f4" stroke="#1a1d21" stroke-width="1.1"/>
+      <line x1="-40" y1="-6" x2="18" y2="-6" stroke="#d5d8d6" stroke-width="1"/><line x1="-40" y1="6" x2="18" y2="6" stroke="#d5d8d6" stroke-width="1"/>
+      <rect x="23" y="-11" width="21" height="22" rx="4" fill="currentColor" stroke="#1a1d21" stroke-width="1.1"/>
+      <rect x="35" y="-9" width="6" height="18" rx="2" fill="#28323d"/>
+      <rect x="41" y="-10" width="3" height="4" rx="1" fill="#ffe9a8"/><rect x="41" y="6" width="3" height="4" rx="1" fill="#ffe9a8"/>
     </symbol>
     <symbol id="sur-truck" viewBox="-13 -40 26 80" overflow="visible">
       <rect x="-10" y="-36" width="24" height="78" rx="3" fill="#000" opacity=".2"/>
@@ -108,6 +121,10 @@ const parked = (parking as number[][]).map(([x, y], i) => ({
 
   {parked.map((c) => (
     <use href="#sur-car" x="-12" y="-24" width="24" height="48" style={`color:${c.color}`} transform={`translate(${f(c.x)} ${f(c.y)}) rotate(${c.rot})`}/>
+  ))}
+
+  {trucks.map((t) => (
+    <use href="#sur-lorry" x="-46" y="-13" width="92" height="26" style={`color:${t.cab}`} transform={`translate(${f(t.x)} ${f(t.y)}) rotate(${t.a})`}/>
   ))}
 
   {trees.map((t) => (
