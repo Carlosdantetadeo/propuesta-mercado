@@ -63,7 +63,7 @@ export async function startMarketMap(opts?:{admin?:boolean}){
     const q=normal($<HTMLInputElement>('map-search').value),sector=$<HTMLSelectElement>('map-sector').value;
     return (!state||(state==='ocupado'?p.estado==='vendido'||p.estado==='bloqueado':p.estado===state))&&(!sector||p.sector_id===sector)&&(!q||normal(p.codigo).includes(q)||normal(sectores.get(p.sector_id)?.nombre??'').includes(q));
   }
-  function filters(){let count=0;for(const p of puestos){const match=matches(p);if(match)count++;nodes.get(p.id)?.classList.toggle('dimmed',!match);}$('visible-map-count').textContent=`${count} de ${puestos.length} puestos`;$('map-detail').hidden=!selected;}
+  function filters(){let count=0;for(const p of puestos){const match=matches(p);if(match)count++;nodes.get(p.id)?.classList.toggle('dimmed',!match);}$('visible-map-count').textContent=`${count} de ${puestos.filter(p=>geometry[p.codigo]).length} puestos`;$('map-detail').hidden=!selected;}
   function lod(){const scale=Math.hypot(svg.getScreenCTM()?.a??1,svg.getScreenCTM()?.b??0);nodes.forEach((node)=>{const w=Number(node.dataset.width);node.classList.toggle('code-hidden',w*scale<23);});document.getElementById('map-rubros')?.classList.toggle('rubros-off',scale>=0.82);}
   camera.onFrame=lod;
   const canManage=()=>admin;
@@ -153,9 +153,12 @@ export async function startMarketMap(opts?:{admin?:boolean}){
     drawSectorWash(data);
     const selector=$<HTMLSelectElement>('map-sector'),previous=selector.value;
     selector.innerHTML='<option value="">Todos los sectores</option>'+data.sectores.map(s=>`<option value="${esc(s.id)}">${esc(shortName(s.nombre))}</option>`).join('');selector.value=previous;
-    $('count-free').textContent=String(puestos.filter(p=>p.estado==='disponible').length);
-    $('count-occupied').textContent=String(puestos.filter(p=>p.estado==='vendido'||p.estado==='bloqueado').length);
-    $('count-total').textContent=String(puestos.length);
+    // Los contadores cuentan solo los puestos que existen en el plano (DWG 5-DIC):
+    // los que siguen en la base sin ubicación física no se suman.
+    const enPlano=puestos.filter(p=>geometry[p.codigo]);
+    $('count-free').textContent=String(enPlano.filter(p=>p.estado==='disponible').length);
+    $('count-occupied').textContent=String(enPlano.filter(p=>p.estado==='vendido'||p.estado==='bloqueado').length);
+    $('count-total').textContent=String(enPlano.length);
     $('market-stalls').replaceChildren();nodes.clear();
     for(const p of puestos){
       const r=geometry[p.codigo];if(!r)continue;
@@ -169,7 +172,7 @@ export async function startMarketMap(opts?:{admin?:boolean}){
     // rótulos propios encima (duplicaban el texto y ensuciaban la vista).
     if(selected)detail(selected);filters();lod();
     if(!initialized){camera.fit(commercial,false);initialized=true;}
-    if(nodes.size!==puestos.length)message(`${puestos.length-nodes.size} puestos pendientes de ubicar.`);
+    if(admin&&nodes.size!==puestos.length)message(`${puestos.length-nodes.size} puestos de la base sin ubicación en el plano.`);
   }
   function closeDetail(){selected='';$('map-detail').hidden=true;nodes.forEach(n=>n.classList.remove('selected'));message();}
   svg.addEventListener('click',e=>{if(camera.suppressClick)return;const n=(e.target as Element).closest<SVGGElement>('[data-id]');if(n)detail(n.dataset.id!);else if(!$('map-detail').hidden)closeDetail();});
