@@ -8,7 +8,7 @@ const { admin = false } = Astro.props;
 <main class="market-map" id="market-app" data-admin={admin ? 'true' : 'false'}>
   <header class="market-header">
     <BrandLogo />
-    <div class="market-counts"><span><i class="dot free"></i><b id="count-free">—</b> disponibles</span><span><i class="dot occupied"></i><b id="count-occupied">—</b> ocupados</span><span class="optional-count"><b id="count-total">1028</b> puestos</span></div>
+    <div class="market-counts"><span><i class="dot free"></i><b id="count-free">—</b> disponibles</span><span><i class="dot occupied"></i><b id="count-occupied">—</b> ocupados</span><span class="optional-count"><b id="count-total">—</b> puestos</span></div>
     <span id="map-connection" role="status">Cargando datos…</span>
     {admin && <div class="account-badge" id="account-badge" hidden><span id="account-name"></span><button id="account-logout" type="button">Salir</button></div>}
     {admin && <button id="admin-login-trigger" class="admin-login-trigger" type="button" hidden>Acceso administrador</button>}
@@ -65,7 +65,7 @@ const { admin = false } = Astro.props;
       </section>
     )}
   </section>
-  <footer class="market-footer"><span>Arrastra para recorrer · Rueda o dos dedos para ampliar</span><span id="visible-map-count">1028 puestos en el plano</span><a href="/promarsa/plano-original.pdf" target="_blank" rel="noopener">Plano original ↗</a></footer>
+  <footer class="market-footer"><span>Arrastra para recorrer · Rueda o dos dedos para ampliar</span><span id="visible-map-count">—</span><a href="/promarsa/plano-original.pdf" target="_blank" rel="noopener">Plano original ↗</a></footer>
 </main>
 <script>
   import { startMarketMap } from '../../lib/plano/market-map';
