@@ -42,6 +42,17 @@ for (const r of roads) {
   }
 }
 const f = (n: number) => n.toFixed(1);
+
+// Autos estacionados: centros de los cajones del estacionamiento (extraídos del
+// DWG 5-DIC, en coordenadas del mapa). Cada par de columnas va espalda con
+// espalda con una vereda al medio: la trompa mira al pasillo exterior.
+import parking from '../../data/estacionamiento-autos.json';
+const leftCols = [2578, 2771, 2964];
+const parked = (parking as number[][]).map(([x, y], i) => ({
+  x, y,
+  rot: leftCols.some((c) => Math.abs(c - x) < 15) ? 90 : -90,
+  color: colors[(i * 7 + Math.floor(y)) % colors.length],
+}));
 ---
 <g id="map-surroundings" aria-hidden="true">
   <defs>
@@ -93,6 +104,10 @@ const f = (n: number) => n.toFixed(1);
         <use href={c.truck ? '#sur-truck' : '#sur-car'} x={c.truck ? -13 : -12} y={c.truck ? -40 : -24} width={c.truck ? 26 : 24} height={c.truck ? 80 : 48} transform={c.dir === 'up' ? 'rotate(180)' : undefined}/>
       </g>
     </g>
+  ))}
+
+  {parked.map((c) => (
+    <use href="#sur-car" x="-12" y="-24" width="24" height="48" style={`color:${c.color}`} transform={`translate(${f(c.x)} ${f(c.y)}) rotate(${c.rot})`}/>
   ))}
 
   {trees.map((t) => (
