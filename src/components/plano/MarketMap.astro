@@ -17,7 +17,7 @@ const { admin = false } = Astro.props;
     <label class="map-search" hidden><span>⌕</span><input id="map-search" type="search" placeholder="Buscar puesto: A-1, V-21…" aria-label="Buscar puesto por código" /><button id="search-go" aria-label="Buscar puesto">↵</button></label>
     <select id="map-sector" aria-label="Ir a un sector"><option value="">Todos los sectores</option></select>
     <div class="status-filters" aria-label="Filtrar disponibilidad"><button data-state="" aria-pressed="true">Todos</button><button data-state="disponible" aria-pressed="false">Disponibles</button><button data-state="ocupado" aria-pressed="false">Ocupados</button></div>
-    <div class="map-legend" aria-label="Leyenda"><span><i class="dot free"></i>Disponible</span><span><i class="dot occupied"></i>Ocupado</span><span><i class="dot reserved"></i>Separado</span><span><i class="dot blocked"></i>Bloqueado</span></div>
+    <div class="map-legend" aria-label="Leyenda"><span><i class="dot free"></i>Disponible</span><span><i class="dot occupied"></i>Ocupado</span></div>
     <a class="cards-toggle" href="/recursos/">Documentos comerciales ↗</a>
     <button class="map-reset" id="reset-map">Ver todo ↗</button>
   </div>
