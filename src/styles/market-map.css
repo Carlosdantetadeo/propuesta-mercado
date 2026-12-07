@@ -138,3 +138,7 @@
   .status-filters button::before{display:none}
   .market-toolbar{padding-left:8px;padding-right:8px}
 }
+
+/* Fondo del lienzo = color del pavimento, para que el borde del plano no se note */
+.market-canvas,.market-map{background:#e6e4de}
+@media(max-width:850px){.market-map,.market-canvas{background:#e6e4de}}
