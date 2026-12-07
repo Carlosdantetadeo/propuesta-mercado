@@ -65,13 +65,8 @@
 .sur-car.up{animation-name:sur-drive-up}
 @keyframes sur-drive-down{from{transform:translateY(-500px)}to{transform:translateY(2400px)}}
 @keyframes sur-drive-up{from{transform:translateY(2400px)}to{transform:translateY(-500px)}}
-.sur-ped{animation-timing-function:linear;animation-iteration-count:infinite;will-change:transform}
-.sur-ped.walk-r{animation-name:sur-walk-r}
-.sur-ped.walk-l{animation-name:sur-walk-l}
-.sur-ped.down{animation-name:sur-drive-down}
-.sur-ped.up{animation-name:sur-drive-up}
-@keyframes sur-walk-r{from{transform:translateX(0)}to{transform:translateX(2870px)}}
-@keyframes sur-walk-l{from{transform:translateX(0)}to{transform:translateX(-2870px)}}
+.sur-ped{animation:sur-enter 10s linear infinite;will-change:transform,opacity}
+@keyframes sur-enter{0%{transform:translate(0,0);opacity:0}12%{opacity:1}85%{opacity:1}100%{transform:translate(var(--dx),var(--dy));opacity:0}}
 .sur-legs{animation:sur-step .5s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:center}
 @keyframes sur-step{from{transform:scaleX(.55)}to{transform:scaleX(1.1)}}
 @media(prefers-reduced-motion:reduce){.sur-car,.sur-ped,.sur-legs{animation-play-state:paused}}
