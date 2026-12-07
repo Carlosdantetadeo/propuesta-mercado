@@ -10,19 +10,29 @@ const { admin = false } = Astro.props;
     <BrandLogo />
     <div class="market-counts"><span><i class="dot free"></i><b id="count-free">—</b> disponibles</span><span><i class="dot occupied"></i><b id="count-occupied">—</b> ocupados</span><span class="optional-count"><b id="count-total">—</b> puestos</span></div>
     <span id="map-connection" role="status">Cargando datos…</span>
+    <div class="m-actions">
+      <button type="button" class="m-btn" id="sector-search-btn" aria-label="Buscar rubro o puesto" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M15.5 15.5 21 21" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span>Buscar</span></button>
+      <a class="m-btn m-btn--brand" href="/recursos/">Docs ↗</a>
+    </div>
     {admin && <div class="account-badge" id="account-badge" hidden><span id="account-name"></span><button id="account-logout" type="button">Salir</button></div>}
     {admin && <button id="admin-login-trigger" class="admin-login-trigger" type="button" hidden>Acceso administrador</button>}
   </header>
   <div class="market-toolbar">
     <label class="map-search" hidden><span>⌕</span><input id="map-search" type="search" placeholder="Buscar puesto: A-1, V-21…" aria-label="Buscar puesto por código" /><button id="search-go" aria-label="Buscar puesto">↵</button></label>
     <select id="map-sector" aria-label="Ir a un sector"><option value="">Todos los sectores</option></select>
-    <div class="sector-chips" id="sector-chips" role="group" aria-label="Sectores"></div>
-    <div class="status-filters" aria-label="Filtrar disponibilidad"><button data-state="" aria-pressed="true">Todos</button><button data-state="disponible" aria-pressed="false"><span class="wide-only">Disponibles</span><span class="narrow-only">Libres</span></button><button data-state="ocupado" aria-pressed="false">Ocupados</button></div>
+    <div class="status-filters" aria-label="Filtrar disponibilidad"><button data-state="" aria-pressed="true">Todos</button><button data-state="disponible" aria-pressed="false"><span class="wide-only">Disponibles</span><span class="narrow-only">Libres</span><b class="f-count" id="f-free"></b></button><button data-state="ocupado" aria-pressed="false">Ocupados<b class="f-count" id="f-occ"></b></button></div>
+    <button type="button" class="active-sector" id="active-sector" hidden aria-label="Quitar filtro de rubro"></button>
     <div class="map-legend" aria-label="Leyenda"><span><i class="dot free"></i>Disponible</span><span><i class="dot occupied"></i>Ocupado</span></div>
     <a class="cards-toggle" href="/recursos/"><span class="doc-long">Documentos<span class="wide-only"> comerciales</span></span><span class="doc-short">Docs</span> ↗</a>
     <button class="map-reset" id="reset-map">Ver todo ↗</button>
   </div>
   <div id="map-message" role="status" hidden></div>
+  <div class="sector-panel" id="sector-panel" role="dialog" aria-modal="true" aria-label="Buscar rubro o puesto" hidden>
+    <div class="sector-panel__box">
+      <div class="sector-panel__head"><input id="sector-q" type="search" placeholder="Buscar rubro o puesto (ej. carne, A-15)" autocomplete="off" enterkeyhint="search" /><button type="button" id="sector-close" aria-label="Cerrar">✕</button></div>
+      <ul class="sector-list" id="sector-list"></ul>
+    </div>
+  </div>
   <section class="market-canvas" aria-label="Plano interactivo con disponibilidad de puestos">
     <svg id="market-svg" viewBox="0 0 3370 1871" tabindex="0" role="group" aria-label="Plano del mercado. Verde disponible, rojo ocupado. Usa la rueda para ampliar y arrastra para moverte.">
       <defs><pattern id="market-blocked" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="#334155"/><rect width="2" height="5" fill="#94a3b8"/></pattern></defs>
@@ -32,7 +42,7 @@ const { admin = false } = Astro.props;
       <g id="market-stalls"></g>
       <g id="map-rubros" aria-hidden="true"></g>
     <g id="map-access" aria-hidden="true"><g transform="translate(210 470)"><circle r="27" fill="#EE7326" stroke="#ffffff" stroke-width="3.5"/><path transform="rotate(0)" d="M-11,-7 L3,-7 L3,-13 L15,0 L3,13 L3,7 L-11,7 Z" fill="#ffffff"/></g><text class="access-label" x="210" y="516" text-anchor="middle">INGRESO</text><g transform="translate(210 1010)"><circle r="27" fill="#EE7326" stroke="#ffffff" stroke-width="3.5"/><path transform="rotate(0)" d="M-11,-7 L3,-7 L3,-13 L15,0 L3,13 L3,7 L-11,7 Z" fill="#ffffff"/></g><text class="access-label" x="210" y="1056" text-anchor="middle">INGRESO</text><g transform="translate(1232 1452)"><circle r="27" fill="#EE7326" stroke="#ffffff" stroke-width="3.5"/><path transform="rotate(-90)" d="M-11,-7 L3,-7 L3,-13 L15,0 L3,13 L3,7 L-11,7 Z" fill="#ffffff"/></g><text class="access-label" x="1232" y="1500" text-anchor="middle">INGRESO</text><g transform="translate(3285 360)"><circle r="27" fill="#2563eb" stroke="#ffffff" stroke-width="3.5"/><text x="0" y="9" text-anchor="middle" font-family="Oswald,sans-serif" font-weight="700" font-size="30" fill="#ffffff">P</text></g><text class="access-label" x="3285" y="406" text-anchor="middle">COCHERA</text><g transform="translate(3055 1285)"><circle r="27" fill="#52606b" stroke="#ffffff" stroke-width="3.5"/><g fill="#ffffff"><rect x="-15" y="-6" width="16" height="12" rx="1.5"/><path d="M1,-2 h8 l5,5 v3 h-13 z"/><circle cx="-8" cy="9" r="3.4" fill="#ffffff" stroke="#52606b" stroke-width="1.6"/><circle cx="7" cy="9" r="3.4" fill="#ffffff" stroke="#52606b" stroke-width="1.6"/></g></g><text class="access-label" x="3055" y="1332" text-anchor="middle">CARGA Y DESCARGA</text><g transform="translate(2690 1452)"><circle r="27" fill="#52606b" stroke="#ffffff" stroke-width="3.5"/><g fill="#ffffff"><rect x="-15" y="-6" width="16" height="12" rx="1.5"/><path d="M1,-2 h8 l5,5 v3 h-13 z"/><circle cx="-8" cy="9" r="3.4" fill="#ffffff" stroke="#52606b" stroke-width="1.6"/><circle cx="7" cy="9" r="3.4" fill="#ffffff" stroke="#52606b" stroke-width="1.6"/></g></g><text class="access-label" x="2690" y="1500" text-anchor="middle">RESIDUOS</text></g></svg>
-    <div class="map-hint" id="map-hint" aria-hidden="true">Desliza para recorrer · toca un puesto</div>
+    <div class="map-hint" id="map-hint" aria-hidden="true">Pellizca para acercar · toca un puesto</div>
     <div class="map-guide">SECTORES Y DISPONIBILIDAD<span>Acerca el plano y toca un puesto</span></div>
     <div class="map-zoom"><button id="market-plus" aria-label="Acercar">+</button><button id="market-minus" aria-label="Alejar">−</button><button id="market-fit" aria-label="Ajustar plano">⛶</button></div>
     <section id="map-detail" class="map-detail" aria-label="Detalle del puesto" hidden>
