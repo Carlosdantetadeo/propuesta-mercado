@@ -26,30 +26,35 @@ const addTree = (x: number, y: number, s: number) =>
   trees.push({ x, y, s, v: Math.floor(rnd() * 3), c: greens[Math.floor(rnd() * greens.length)] });
 // Berma izquierda: dos filas escalonadas
 for (let y = Y0 + 20, k = 0; y < Y1; y += 30 + rnd() * 12, k++) {
+  if ([437, 977].some((g) => Math.abs(y - g) < 22)) continue; // paso peatonal a los ingresos
   addTree(158 + (k % 2 ? 56 : 22) + (rnd() - 0.5) * 8, y, 0.85 + rnd() * 0.4);
 }
 // Berma derecha: una fila
 for (let y = Y0 + 20; y < Y1; y += 42 + rnd() * 16) addTree(3167 + (rnd() - 0.5) * 8, y, 0.75 + rnd() * 0.3);
 trees.sort((a, b) => a.y - b.y);
 
-// Personas caminando: por las veredas de arriba y abajo del edificio (a lo
-// largo) y por las veredas junto a las vías (a lo alto).
+// Personas solo en las entradas peatonales (a los lados del edificio hay
+// otros locales): cruzan de la vereda de la vía a la puerta y viceversa.
+// Ingresos del plano: (210,470) y (210,1010) por la Panamericana, (1232,1452) abajo.
 const shirts = ['#d23b32', '#2b5fa8', '#f2c230', '#2e7d4f', '#f4f4f2', '#e07b39', '#7b4fa8', '#1f2328', '#3fa7b5', '#e86a9a'];
 const hairs = ['#2a1d14', '#3b2a1e', '#1a1a1a', '#6b4a2e', '#8a8a8a'];
-type Ped = { x: number; y: number; cls: string; dur: number; delay: number; rot: number; shirt: string; hair: string };
+type Ped = { x: number; y: number; dx: number; dy: number; dur: number; delay: number; rot: number; shirt: string; hair: string };
 const peds: Ped[] = [];
 const pick = <T,>(a: T[]) => a[Math.floor(rnd() * a.length)];
-const WALK = 2870; // de x=250 a x=3120 (debe coincidir con market-map.css)
-for (const [y, right] of [[284, true], [302, false], [1500, true], [1518, false]] as [number, boolean][]) {
-  const n = 7, dur = 150 + rnd() * 50;
-  for (let i = 0; i < n; i++) {
-    peds.push({ x: right ? 250 : 3120, y: y + (rnd() - 0.5) * 6, cls: right ? 'walk-r' : 'walk-l', dur, delay: -(dur / n) * i - rnd() * 12, rot: right ? 0 : 180, shirt: pick(shirts), hair: pick(hairs) });
-  }
-}
-for (const [x, down] of [[152, true], [156, false], [3194, true], [3198, false]] as [number, boolean][]) {
-  const n = 5, dur = 170 + rnd() * 50;
-  for (let i = 0; i < n; i++) {
-    peds.push({ x, y: 0, cls: down ? 'down' : 'up', dur, delay: -(dur / n) * i - rnd() * 15, rot: down ? 90 : -90, shirt: pick(shirts), hair: pick(hairs) });
+// [x0, y0, dx, dy]: tramo de entrada; el de salida es el mismo al revés en el carril vecino.
+const accesos: { inn: number[]; out: number[] }[] = [
+  { inn: [146, 432, 96, 0], out: [242, 442, -96, 0] },
+  { inn: [146, 972, 96, 0], out: [242, 982, -96, 0] },
+  { inn: [1194, 1610, 0, -140], out: [1270, 1470, 0, 140] },
+];
+for (const acc of accesos) {
+  for (const [x, y, dx, dy] of [acc.inn, acc.out]) {
+    const n = 3, dur = 9 + rnd() * 3;
+    const rot = (Math.atan2(dy, dx) * 180) / Math.PI;
+    for (let i = 0; i < n; i++) {
+      const j = (rnd() - 0.5) * 6;
+      peds.push({ x: x + (dx ? 0 : j), y: y + (dy ? 0 : j), dx, dy, dur, delay: -(dur / n) * i - rnd() * 1.5, rot, shirt: pick(shirts), hair: pick(hairs) });
+    }
   }
 }
 
@@ -186,7 +191,7 @@ const parked = (parking as number[][]).map(([x, y], i) => ({
 
   {peds.map((p) => (
     <g transform={`translate(${f(p.x)} ${f(p.y)})`}>
-      <g class={`sur-ped ${p.cls}`} style={`animation-duration:${f(p.dur)}s;animation-delay:${f(p.delay)}s;color:${p.shirt};--hair:${p.hair}`}>
+      <g class="sur-ped" style={`animation-duration:${f(p.dur)}s;animation-delay:${f(p.delay)}s;color:${p.shirt};--hair:${p.hair};--dx:${p.dx}px;--dy:${p.dy}px`}>
         <use href="#sur-ped" x="-8" y="-8" width="16" height="16" transform={`rotate(${p.rot}) scale(1.7)`}/>
       </g>
     </g>
