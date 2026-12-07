@@ -70,3 +70,33 @@
 .sur-legs{animation:sur-step .5s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:center}
 @keyframes sur-step{from{transform:scaleX(.55)}to{transform:scaleX(1.1)}}
 @media(prefers-reduced-motion:reduce){.sur-car,.sur-ped,.sur-legs{animation-play-state:paused}}
+/* Móvil (2026-12-07): barra compacta para dejarle la pantalla al plano */
+@media(max-width:850px){
+  .market-header{height:56px;padding:0 12px}
+  .market-header .market-logo,.market-header img{height:38px;width:auto}
+  .market-counts{gap:10px;font-size:10px}
+  .market-counts b{font-size:18px}
+  .market-toolbar{display:grid;grid-template-columns:1fr auto;gap:6px;padding:8px 10px}
+  .market-toolbar select{grid-column:1;min-height:38px;height:38px;font-size:14px;padding:0 10px;border-radius:9px}
+  .cards-toggle{grid-column:2;min-height:38px;height:38px;flex:none;padding:0 12px;font-size:12px;border-radius:9px;white-space:nowrap}
+  .status-filters{grid-column:1/-1;padding:3px;border-radius:10px}
+  .status-filters button{min-height:34px;font-size:13px;padding:0 6px;border-radius:8px}
+  .map-legend,.map-reset,.map-guide{display:none}
+  .map-zoom{right:10px;bottom:14px}
+  .map-zoom button{width:38px;height:38px;font-size:18px}
+  #map-message{top:auto;bottom:64px;left:10px;right:10px;width:auto}
+  .map-detail{left:0;right:0;bottom:0;transform:none;width:100%;max-height:72%;border-radius:16px 16px 0 0;border-left:0;border-right:0;border-bottom:0;padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
+  .market-footer{height:30px;padding:0 12px calc(env(safe-area-inset-bottom))}
+}
+@media(max-width:380px){
+  .market-counts{gap:8px}
+  .market-counts span{font-size:9px}
+  .status-filters button{font-size:12px}
+}
+@media(max-width:850px){.wide-only{display:none}}
+@media(max-width:850px){
+  .map-search[hidden]{display:none}
+  .market-toolbar select{grid-row:1;grid-column:1;width:100%;max-width:none}
+  .cards-toggle{grid-row:1;grid-column:2}
+  .status-filters{grid-row:2;grid-column:1/-1}
+}

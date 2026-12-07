@@ -56,7 +56,8 @@ export async function startMarketMap(opts?:{admin?:boolean}){
   const svg=$<SVGSVGElement>('market-svg'),camera=new Camera(svg),provider=new Provider();
   let puestos:Puesto[]=[],sectores=new Map<string,Sector>(),selected='',state='',initialized=false;
   const nodes=new Map<string,SVGGElement>();
-  const commercial={x:40,y:150,w:3290,h:1350};
+  // En celular vertical se encuadra solo el edificio (sin las vías) para que se vea más grande.
+  const commercial=matchMedia("(max-width:850px) and (orientation:portrait)").matches?{x:236,y:320,w:2330,h:1160}:{x:40,y:150,w:3290,h:1350};
   const fitAll=()=>camera.fit(commercial);
   function message(text=''){ $('map-message').textContent=text;$('map-message').hidden=!text; }
   function matches(p:Puesto){
