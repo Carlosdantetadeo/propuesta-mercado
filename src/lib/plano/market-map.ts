@@ -57,8 +57,46 @@ export async function startMarketMap(opts?:{admin?:boolean}){
   let puestos:Puesto[]=[],sectores=new Map<string,Sector>(),selected='',state='',initialized=false;
   const nodes=new Map<string,SVGGElement>();
   // En celular vertical se encuadra solo el edificio (sin las vías) para que se vea más grande.
-  const commercial=matchMedia("(max-width:850px) and (orientation:portrait)").matches?{x:236,y:320,w:2330,h:1160}:{x:40,y:150,w:3290,h:1350};
-  const fitAll=()=>camera.fit(commercial);
+  const portrait=matchMedia("(max-width:850px) and (orientation:portrait)").matches;
+  const commercial=portrait?{x:236,y:320,w:2330,h:1160}:{x:40,y:150,w:3290,h:1350};
+  // Vista inicial en celular vertical: el plano a toda la altura, empezando por
+  // el ingreso de la Panamericana; se recorre deslizando hacia la derecha.
+  const initialView=portrait?{x:200,y:320,w:600,h:1160}:commercial;
+  // Móvil: cabecera y dock flotan sobre el plano; se miden para encuadrar en el hueco libre.
+  const mobile=matchMedia('(max-width:850px)');
+  function measureInsets(){
+    const app=$('market-app');
+    if(!mobile.matches){camera.insets={top:0,bottom:0};return;}
+    const head=document.querySelector<HTMLElement>('.market-header')?.offsetHeight??0;
+    const dock=document.querySelector<HTMLElement>('.market-toolbar')?.offsetHeight??0;
+    camera.insets={top:head,bottom:dock};
+    app.style.setProperty('--head-h',`${head}px`);app.style.setProperty('--dock-h',`${dock}px`);
+  }
+  measureInsets();
+  const fitAll=()=>{measureInsets();camera.fit(commercial);};
+  window.addEventListener('resize',measureInsets);
+  // Aviso de gestos (solo móvil): se va al primer toque o a los 5 s.
+  const hint=document.getElementById('map-hint');
+  const hideHint=()=>{if(hint&&!hint.classList.contains('gone')){hint.classList.add('gone');setTimeout(()=>hint.remove(),450);}};
+  svg.addEventListener('pointerdown',hideHint,{once:true});setTimeout(hideHint,5000);
+  // Chips de sector (móvil): reemplazan al desplegable; muestran cuántos quedan libres.
+  function renderChips(){
+    const box=document.getElementById('sector-chips');if(!box)return;
+    const current=$<HTMLSelectElement>('map-sector').value;
+    const libres=new Map<string,number>(),total=new Map<string,number>();
+    for(const p of puestos){if(!geometry[p.codigo])continue;total.set(p.sector_id,(total.get(p.sector_id)??0)+1);if(p.estado==='disponible')libres.set(p.sector_id,(libres.get(p.sector_id)??0)+1);}
+    const allFree=[...libres.values()].reduce((a,b)=>a+b,0);
+    const chip=(id:string,name:string,color:string,n:number)=>`<button type="button" class="sector-chip" data-sector="${esc(id)}" aria-pressed="${id===current}">${color?`<i style="background:${esc(color)}"></i>`:''}${esc(name)}<small class="${n?'':'none'}">${n?`${n} libres`:'agotado'}</small></button>`;
+    box.innerHTML=chip('','Todos','',allFree)+[...sectores.values()].filter(s=>total.get(s.id)).map(s=>chip(s.id,shortName(s.nombre),s.color,libres.get(s.id)??0)).join('');
+  }
+  document.getElementById('sector-chips')?.addEventListener('click',e=>{
+    const b=(e.target as Element).closest<HTMLButtonElement>('[data-sector]');if(!b)return;
+    const sel=$<HTMLSelectElement>('map-sector');sel.value=b.dataset.sector!;
+    if(!sel.value){selected='';$('map-detail').hidden=true;filters();syncChips();fitAll();return;}
+    sel.dispatchEvent(new Event('change'));
+    b.scrollIntoView({behavior:'smooth',inline:'center',block:'nearest'});
+  });
+  function syncChips(){const v=$<HTMLSelectElement>('map-sector').value;document.querySelectorAll<HTMLElement>('.sector-chip').forEach(c=>c.setAttribute('aria-pressed',String(c.dataset.sector===v)));}
   function message(text=''){ $('map-message').textContent=text;$('map-message').hidden=!text; }
   function matches(p:Puesto){
     const q=normal($<HTMLInputElement>('map-search').value),sector=$<HTMLSelectElement>('map-sector').value;
@@ -171,8 +209,9 @@ export async function startMarketMap(opts?:{admin?:boolean}){
     }
     // La imagen de fondo ya trae los rótulos de sector impresos; no se dibujan
     // rótulos propios encima (duplicaban el texto y ensuciaban la vista).
+    renderChips();
     if(selected)detail(selected);filters();lod();
-    if(!initialized){camera.fit(commercial,false);initialized=true;}
+    if(!initialized){measureInsets();camera.fit(initialView,false);initialized=true;}
     if(admin&&nodes.size!==puestos.length)message(`${puestos.length-nodes.size} puestos de la base sin ubicación en el plano.`);
   }
   function closeDetail(){selected='';$('map-detail').hidden=true;nodes.forEach(n=>n.classList.remove('selected'));message();}
@@ -180,13 +219,13 @@ export async function startMarketMap(opts?:{admin?:boolean}){
   svg.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){const n=(e.target as Element).closest<SVGGElement>('[data-id]');if(n){e.preventDefault();detail(n.dataset.id!);}}});
   function search(){const q=normal($<HTMLInputElement>('map-search').value);if(!q)return;const exact=puestos.find(p=>normal(p.codigo)===q||p.codigo.split('-')[1]===q);if(exact){message();detail(exact.id,true);return;}const found=puestos.filter(matches).map(p=>geometry[p.codigo]).filter(Boolean);if(found.length){message();camera.fit(bounds(found));}else message('No se encontró ese puesto. Prueba con su código o sector.');}
   $('search-go').addEventListener('click',search);$('map-search').addEventListener('input',()=>{message();filters();});$('map-search').addEventListener('keydown',e=>{if((e as KeyboardEvent).key==='Enter')search();});
-  $('map-sector').addEventListener('change',()=>{filters();const found=puestos.filter(matches).map(p=>geometry[p.codigo]).filter(Boolean);if(found.length)camera.fit(bounds(found));});
+  $('map-sector').addEventListener('change',()=>{filters();syncChips();measureInsets();const found=puestos.filter(matches).map(p=>geometry[p.codigo]).filter(Boolean);if(found.length)camera.fit(bounds(found));});
   document.querySelectorAll<HTMLButtonElement>('[data-state]').forEach(b=>b.addEventListener('click',()=>{state=b.dataset.state!;document.querySelectorAll('[data-state]').forEach(n=>n.setAttribute('aria-pressed',String(n===b)));filters();}));
   $('market-plus').addEventListener('click',()=>camera.zoom(.65));$('market-minus').addEventListener('click',()=>camera.zoom(1.5));$('market-fit').addEventListener('click',fitAll);
   $('reset-map').addEventListener('click',()=>{$<HTMLInputElement>('map-search').value='';$<HTMLSelectElement>('map-sector').value='';state='';selected='';document.querySelectorAll<HTMLElement>('[data-state]').forEach(n=>n.setAttribute('aria-pressed',String(n.dataset.state==='')));message();filters();camera.fit({x:20,y:120,w:3330,h:1400});});
   $('close-map-detail').addEventListener('click',closeDetail);
   window.addEventListener('keydown',e=>{if(e.key==='Escape')$('close-map-detail').click();});
-  camera.fit(commercial,false);
+  camera.fit(initialView,false);
   function refreshAccountUI(){
     const badge=document.getElementById('account-badge');
     const trigger=document.getElementById('admin-login-trigger');
