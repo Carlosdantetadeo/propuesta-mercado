@@ -308,4 +308,4 @@ Fuente: `../../trabajo JOHANA mejorado/TABLA_DE_MERCADO_1028_actualizado_05-12.m
 - A disponible: A-15, A-17, A-19 (PESCADO), A-443 (GOLOSINAS), A-560 (CHIFA), A-564 (FRUTOS SECOS).
 - A vendido: A-473 (P. SIERRA Y MENESTRA) → JEFFERSON BARZOLA BARZOLA; A-865 (VERDURAS) → MIGUEL ANGEL RODRIGUEZ BOHORQUEZ.
 
-SQL: `../../supabase/imports/20261205_sync_tabla_1028_05_12.sql` (mismo bloque con guarda de `separado`/`bloqueado` y conteo final 1028). `puestos-extraidos.csv` actualizado: 669 vendido / 359 disponible (incluye los 19 eliminados).
+SQL: `../../supabase/imports/20261205_sync_tabla_1028_05_12.sql` (mismo bloque con guarda de `separado`/`bloqueado` y conteo final 1028). **Ya ejecutado por el usuario el 2026-12-07** en `lhxcreidqswmbkhsebly`: la consulta de verificación devolvió los 8 puestos con el estado y ocupante esperados. `puestos-extraidos.csv` actualizado: 669 vendido / 359 disponible (incluye los 19 eliminados).
