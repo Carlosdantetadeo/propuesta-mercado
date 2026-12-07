@@ -124,6 +124,41 @@
     [hidden]{display:none!important}
     .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#162019;color:#fff;padding:12px 20px;border-radius:11px;font-size:13px;font-weight:500;z-index:60;box-shadow:0 10px 36px #0b140f66;animation:pop .2s ease}
     @media(max-width:640px){.wrap{padding:0 12px 60px}.stat{min-width:calc(50% - 7px)}.account .hide-sm{display:none}}
+    /* Móvil: la tabla pasa a tarjetas (una por puesto) en vez de scroll horizontal */
+    @media(max-width:640px){
+      header.top{padding:10px 0;margin-bottom:14px}
+      .brand{font-size:18px}.brand small{font-size:8.5px;letter-spacing:1.4px}
+      .stats{gap:8px}.stat{padding:11px 13px}.stat b{font-size:24px}.stat span{font-size:9.5px}
+      .ratiowrap{margin-bottom:14px}
+      .toolbar{gap:8px}
+      .toolbar .search,.toolbar input#q{width:100%;min-width:0}
+      .toolbar .search{flex:1 1 100%}
+      .toolbar select{flex:1 1 100%;font-size:16px}
+      .toolbar input{font-size:16px}
+      .seg{flex:1 1 100%}.seg button{flex:1;padding:10px 6px}
+      .count{margin-left:0}
+      .tablewrap{background:transparent;border:0;box-shadow:none;overflow:visible}
+      table{min-width:0}
+      thead{display:none}
+      table,tbody{display:block}
+      tbody tr{display:grid;grid-template-columns:1fr auto;grid-template-areas:"code estado" "rubro precio" "ocup ocup" "actions actions";gap:4px 10px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:8px;box-shadow:var(--shadow)}
+      tbody tr:hover{background:#fff}
+      tbody td{padding:0;border:0;white-space:normal}
+      td.code{grid-area:code;font-size:16px}
+      td.estado{grid-area:estado;justify-self:end}
+      td.rubro{grid-area:rubro;font-size:12px}
+      td.area{display:none}
+      td.precio{grid-area:precio;font-size:13px;font-weight:600}
+      td.ocup{grid-area:ocup;max-width:none}
+      td.ocup:has(> span:only-child){display:none}
+      td.actions{grid-area:actions;margin-top:6px}
+      .rowactions{justify-content:stretch}.rowactions .btn{flex:1;justify-content:center;padding:10px}
+      .more{border-top:0}
+      .modal-bg{place-items:end center;padding:0}
+      .modal{width:100%;border-radius:18px 18px 0 0;padding:22px 18px calc(18px + env(safe-area-inset-bottom));max-height:92dvh;overflow-y:auto}
+      .modal input{font-size:16px}
+      .modal .foot .btn{flex:1;justify-content:center}
+    }
   </style>
 </head>
 <body>
@@ -295,9 +330,9 @@
         return `<tr>
           <td class="code">${esc(p.codigo)}</td>
           <td class="rubro">${esc(sectores.get(p.sector_id)||'')}</td>
-          <td class="num">${p.area??'—'}</td>
-          <td class="num">${money(p.precio)}</td>
-          <td><span class="pill ${p.estado}"><i class="dot"></i>${estLabel}</span></td>
+          <td class="num area">${p.area??'—'}</td>
+          <td class="num precio">${money(p.precio)}</td>
+          <td class="estado"><span class="pill ${p.estado}"><i class="dot"></i>${estLabel}</span></td>
           <td class="ocup">${occ||'<span style="color:var(--faint)">—</span>'}</td>
           <td class="actions"><div class="rowactions">${action}</div></td>
         </tr>`;

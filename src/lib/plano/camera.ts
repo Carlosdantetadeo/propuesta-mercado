@@ -72,7 +72,9 @@ export class Camera {
     // que colapsa el mapa. Difiere hasta que el canvas tenga tamaño real.
     if(cw<=0||ch<=0){requestAnimationFrame(()=>this.fit(r,false));return;}
     const ratio=cw/ch;
-    let w=r.w*1.24,h=r.h*1.24;
+    // En pantallas verticales (celular) casi sin margen: el plano es muy ancho.
+    const pad=ratio<1?1.04:1.24;
+    let w=r.w*pad,h=r.h*pad;
     if(w/h<ratio)w=h*ratio;else h=w/ratio;
     this.to({x:r.x+r.w/2-w/2,y:r.y+r.h/2-h/2,w,h},animate);
   }
