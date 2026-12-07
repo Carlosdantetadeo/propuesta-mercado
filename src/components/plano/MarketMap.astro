@@ -20,7 +20,7 @@ const { admin = false } = Astro.props;
   <div class="market-toolbar">
     <label class="map-search" hidden><span>⌕</span><input id="map-search" type="search" placeholder="Buscar puesto: A-1, V-21…" aria-label="Buscar puesto por código" /><button id="search-go" aria-label="Buscar puesto">↵</button></label>
     <select id="map-sector" aria-label="Ir a un sector"><option value="">Todos los sectores</option></select>
-    <div class="status-filters" aria-label="Filtrar disponibilidad"><button data-state="" aria-pressed="true">Todos</button><button data-state="disponible" aria-pressed="false"><span class="wide-only">Disponibles</span><span class="narrow-only">Libres</span><b class="f-count" id="f-free"></b></button><button data-state="ocupado" aria-pressed="false">Ocupados<b class="f-count" id="f-occ"></b></button></div>
+    <div class="status-filters" aria-label="Filtrar disponibilidad"><button data-state="" aria-pressed="true">Todos</button><button data-state="disponible" aria-pressed="false">Disponibles<b class="f-count" id="f-free"></b></button><button data-state="ocupado" aria-pressed="false">Ocupados<b class="f-count" id="f-occ"></b></button></div>
     <button type="button" class="active-sector" id="active-sector" hidden aria-label="Quitar filtro de rubro"></button>
     <div class="map-legend" aria-label="Leyenda"><span><i class="dot free"></i>Disponible</span><span><i class="dot occupied"></i>Ocupado</span></div>
     <a class="cards-toggle" href="/recursos/"><span class="doc-long">Documentos<span class="wide-only"> comerciales</span></span><span class="doc-short">Docs</span> ↗</a>
