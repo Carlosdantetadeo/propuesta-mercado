@@ -70,33 +70,50 @@
 .sur-legs{animation:sur-step .5s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:center}
 @keyframes sur-step{from{transform:scaleX(.55)}to{transform:scaleX(1.1)}}
 @media(prefers-reduced-motion:reduce){.sur-car,.sur-ped,.sur-legs{animation-play-state:paused}}
-/* Móvil (2026-12-07): barra compacta para dejarle la pantalla al plano */
+/* ===== Móvil (2026-12-07 v2): plano a pantalla completa =====
+   El plano ocupa toda la pantalla; la cabecera flota arriba y los controles
+   van en un "dock" inferior: sectores en chips deslizables + filtro de estado.
+   El JS publica --head-h y --dock-h para encuadrar el plano en el hueco libre. */
+.sector-chips,.map-hint,.narrow-only,.doc-short{display:none}
 @media(max-width:850px){
-  .market-header{height:56px;padding:0 12px}
-  .market-header .market-logo,.market-header img{height:38px;width:auto}
-  .market-counts{gap:10px;font-size:10px}
-  .market-counts b{font-size:18px}
-  .market-toolbar{display:grid;grid-template-columns:1fr auto;gap:6px;padding:8px 10px}
-  .market-toolbar select{grid-column:1;min-height:38px;height:38px;font-size:14px;padding:0 10px;border-radius:9px}
-  .cards-toggle{grid-column:2;min-height:38px;height:38px;flex:none;padding:0 12px;font-size:12px;border-radius:9px;white-space:nowrap}
-  .status-filters{grid-column:1/-1;padding:3px;border-radius:10px}
-  .status-filters button{min-height:34px;font-size:13px;padding:0 6px;border-radius:8px}
-  .map-legend,.map-reset,.map-guide{display:none}
-  .map-zoom{right:10px;bottom:14px}
-  .map-zoom button{width:38px;height:38px;font-size:18px}
-  #map-message{top:auto;bottom:64px;left:10px;right:10px;width:auto}
-  .map-detail{left:0;right:0;bottom:0;transform:none;width:100%;max-height:72%;border-radius:16px 16px 0 0;border-left:0;border-right:0;border-bottom:0;padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
-  .market-footer{height:30px;padding:0 12px calc(env(safe-area-inset-bottom))}
+  .wide-only{display:none}
+  .market-map{position:relative;height:100dvh;min-height:0;overflow:hidden;background:#edf0e8}
+  .market-canvas{position:absolute;inset:0;flex:none}
+  .market-footer,.map-legend,.map-reset,.map-guide,.market-toolbar select,.map-search{display:none!important}
+
+  .market-header{position:absolute;top:0;left:0;right:0;z-index:6;height:auto;min-height:0;gap:8px;padding:calc(8px + env(safe-area-inset-top)) 10px 8px;background:#ffffffe6;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-bottom:1px solid #0000000d;box-shadow:0 4px 16px #1a2e2010}
+  .market-header img,.market-header .market-logo{height:30px;width:auto}
+  .market-counts{gap:6px;font-size:11px;color:#4d5a52}
+  .market-counts span{gap:5px;padding:5px 10px 5px 8px;border-radius:999px;background:#fff;border:1px solid #e3e8e0;box-shadow:0 1px 3px #0000000a;white-space:nowrap}
+  .market-counts b{font-size:15px;line-height:1}
+  .market-counts .dot{width:8px;height:8px}
+
+  .market-toolbar{position:absolute;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px 8px;padding:12px 0 calc(12px + env(safe-area-inset-bottom));background:#fff;border:0;border-radius:20px 20px 0 0;box-shadow:0 -8px 28px #1a2e2024}
+  .market-toolbar::before{content:"";position:absolute;top:6px;left:50%;width:36px;height:4px;margin-left:-18px;border-radius:2px;background:#dfe4dc}
+  .sector-chips{grid-column:1/-1;display:flex;gap:7px;overflow-x:auto;padding:4px 12px 2px;scroll-snap-type:x proximity;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .sector-chips::-webkit-scrollbar{display:none}
+  .sector-chip{flex:none;scroll-snap-align:start;display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 12px 0 10px;border-radius:999px;border:1px solid #e1e6de;background:#f7f9f5;color:#2c3a31;font:600 13px/1 Inter,system-ui,sans-serif;white-space:nowrap;cursor:pointer;transition:background .15s,border-color .15s,transform .1s}
+  .sector-chip:active{transform:scale(.96)}
+  .sector-chip i{width:10px;height:10px;border-radius:50%;flex:none;box-shadow:inset 0 0 0 1px #0000001a}
+  .sector-chip small{font-size:11px;font-weight:700;color:#14713a;background:#e7f6ec;border-radius:999px;padding:3px 7px}
+  .sector-chip small.none{color:#8a948d;background:#eef1ec}
+  .sector-chip[aria-pressed="true"]{background:#1f3a2a;border-color:#1f3a2a;color:#fff}
+  .sector-chip[aria-pressed="true"] small{background:#ffffff26;color:#fff}
+  .status-filters{grid-column:1;margin-left:12px;width:auto;padding:3px;border-radius:12px}
+  .narrow-only{display:inline}
+  .status-filters button{display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;min-height:38px;padding:0 10px;font-size:13px;border-radius:9px}
+  .cards-toggle{grid-column:2;margin-right:12px;height:44px;min-height:44px;padding:0 14px;border-radius:12px;font-size:13px;flex:none;white-space:nowrap}
+
+  .map-zoom{right:10px;bottom:calc(var(--dock-h,120px) + 12px);top:auto;border-radius:12px;z-index:5}
+  .map-zoom button{width:42px;height:42px;font-size:20px}
+  #map-message{top:auto;bottom:calc(var(--dock-h,120px) + 12px);left:12px;right:64px;width:auto;max-width:none;transform:none;border-radius:12px;z-index:7}
+  .map-hint{display:block;position:absolute;left:50%;top:calc(var(--head-h,56px) + 12px);transform:translateX(-50%);z-index:5;padding:9px 14px;border-radius:999px;background:#1f3a2ae6;color:#fff;font:600 12.5px/1.2 Inter,system-ui,sans-serif;white-space:nowrap;pointer-events:none;box-shadow:0 6px 20px #0003;transition:opacity .4s}
+  .map-hint.gone{opacity:0}
+  .map-detail{position:absolute;left:0;right:0;bottom:0;top:auto;transform:none;width:100%;max-height:78%;z-index:8;border-radius:20px 20px 0 0;border:0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));box-shadow:0 -10px 40px #1a2e2033}
 }
 @media(max-width:380px){
-  .market-counts{gap:8px}
-  .market-counts span{font-size:9px}
-  .status-filters button{font-size:12px}
-}
-@media(max-width:850px){.wide-only{display:none}}
-@media(max-width:850px){
-  .map-search[hidden]{display:none}
-  .market-toolbar select{grid-row:1;grid-column:1;width:100%;max-width:none}
-  .cards-toggle{grid-row:1;grid-column:2}
-  .status-filters{grid-row:2;grid-column:1/-1}
+  .market-counts span{padding:4px 8px 4px 7px;font-size:10px}
+  .status-filters button{font-size:12.5px;padding:0 7px;gap:4px}
+  .doc-long{display:none}.doc-short{display:inline}
+  .cards-toggle{padding:0 12px}
 }

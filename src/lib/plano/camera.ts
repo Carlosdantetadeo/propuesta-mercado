@@ -1,4 +1,4 @@
-﻿import type { Rect } from './types';
+import type { Rect } from './types';
 export class Camera {
   view:Rect={x:0,y:0,w:3370,h:1871};
   private raf=0;
@@ -10,6 +10,7 @@ export class Camera {
   private down={x:0,y:0};
   private lastTap=0;
   suppressClick=false;
+  insets={top:0,bottom:0};
   onFrame=()=>{};
   constructor(private svg: SVGSVGElement) {
     svg.addEventListener('wheel',e=>{e.preventDefault();this.zoom(e.deltaY>0?1.15:1/1.15,e.clientX,e.clientY);},{passive:false});
@@ -71,12 +72,16 @@ export class Camera {
     // Antes del primer layout el SVG mide 0; encuadrar ahí produce un viewBox con Infinity
     // que colapsa el mapa. Difiere hasta que el canvas tenga tamaño real.
     if(cw<=0||ch<=0){requestAnimationFrame(()=>this.fit(r,false));return;}
-    const ratio=cw/ch;
+    // insets: franjas tapadas por la cabecera y el dock flotantes (móvil). Se
+    // encuadra el rectángulo en el hueco libre, no detrás de los controles.
+    const top=Math.min(this.insets.top,ch*.4),bottom=Math.min(this.insets.bottom,ch*.4),free=Math.max(1,ch-top-bottom);
+    const ratio=cw/free;
     // En pantallas verticales (celular) casi sin margen: el plano es muy ancho.
     const pad=ratio<1?1.04:1.24;
     let w=r.w*pad,h=r.h*pad;
     if(w/h<ratio)w=h*ratio;else h=w/ratio;
-    this.to({x:r.x+r.w/2-w/2,y:r.y+r.h/2-h/2,w,h},animate);
+    const s=w/cw,fullH=ch*s;
+    this.to({x:r.x+r.w/2-w/2,y:r.y+r.h/2-(top+free/2)*s,w,h:fullH},animate);
   }
   private to(dest:Rect,animate:boolean){
     cancelAnimationFrame(this.raf);
