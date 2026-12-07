@@ -16,13 +16,29 @@ const berms = [{ x: 158, w: 78 }, { x: 3142, w: 50 }];
 let seed = 7;
 const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 
-const trees: { x: number; y: number; r: number; c: string }[] = [];
-const greens = ['#3f8f3a', '#4c9f41', '#2f7d35', '#5aa845'];
-for (const b of berms) {
-  for (let y = Y0 + 20; y < Y1; y += 44 + rnd() * 18) {
-    trees.push({ x: b.x + b.w / 2 + (rnd() - 0.5) * (b.w - 34), y, r: 15 + rnd() * 7, c: greens[Math.floor(rnd() * greens.length)] });
-  }
+// Árboles ilustrados como en el MASTER PLAN: doble fila tupida en la berma de
+// la Panamericana, fila en la berma de Los Talleres, arboleda en las veredas
+// de arriba y abajo del edificio y en los bordes exteriores de ambas vías.
+type Tree = { x: number; y: number; s: number; v: number; c: string };
+const trees: Tree[] = [];
+const greens = ['#3f8f3a', '#4c9f41', '#2f7d35', '#5aa845', '#367f3c', '#62ad4a'];
+const addTree = (x: number, y: number, s: number) =>
+  trees.push({ x, y, s, v: Math.floor(rnd() * 3), c: greens[Math.floor(rnd() * greens.length)] });
+// Berma izquierda: dos filas escalonadas
+for (let y = Y0 + 20, k = 0; y < Y1; y += 30 + rnd() * 12, k++) {
+  addTree(158 + (k % 2 ? 56 : 22) + (rnd() - 0.5) * 8, y, 0.85 + rnd() * 0.4);
 }
+// Berma derecha: una fila
+for (let y = Y0 + 20; y < Y1; y += 42 + rnd() * 16) addTree(3167 + (rnd() - 0.5) * 8, y, 0.75 + rnd() * 0.3);
+// Bordes exteriores de las vías (fuera del encuadre inicial, se ven al hacer paneo)
+for (let y = Y0 + 10; y < Y1; y += 46 + rnd() * 20) addTree(-40 + (rnd() - 0.5) * 30, y, 0.9 + rnd() * 0.5);
+for (let y = Y0 + 10; y < Y1; y += 46 + rnd() * 20) addTree(3410 + (rnd() - 0.5) * 30, y, 0.9 + rnd() * 0.5);
+// Veredas de arriba y abajo del edificio
+for (let x = 270; x < 3125; x += 56 + rnd() * 20) addTree(x, 270 + (rnd() - 0.5) * 14, 0.8 + rnd() * 0.35);
+for (let x = 270; x < 3125; x += 56 + rnd() * 20) addTree(x, 1545 + (rnd() - 0.5) * 14, 0.8 + rnd() * 0.35);
+for (let x = 300; x < 3125; x += 90 + rnd() * 40) addTree(x, 175 + (rnd() - 0.5) * 30, 0.9 + rnd() * 0.4);
+for (let x = 300; x < 3125; x += 90 + rnd() * 40) addTree(x, 1640 + (rnd() - 0.5) * 30, 0.9 + rnd() * 0.4);
+trees.sort((a, b) => a.y - b.y);
 
 const colors = ['#f4f4f2', '#c9ced3', '#d23b32', '#2b5fa8', '#1f2328', '#f2c230', '#f4f4f2', '#7a8591', '#f2c230', '#2e7d4f'];
 type Car = { x: number; dir: 'down' | 'up'; dur: number; delay: number; color: string; truck: boolean };
@@ -84,6 +100,28 @@ const parked = (parking as number[][]).map(([x, y], i) => ({
       <rect x="-11" y="20" width="22" height="18" rx="4" fill="currentColor" stroke="#1a1d21" stroke-width="1"/>
       <rect x="-9" y="29" width="18" height="6" rx="2" fill="#28323d"/>
     </symbol>
+    <symbol id="sur-tree-0" viewBox="-20 -20 40 40" overflow="visible">
+      <circle cx="3" cy="4" r="17" fill="#000" opacity=".18"/>
+      <circle cx="-6" cy="-3" r="10" fill="currentColor"/><circle cx="6" cy="-5" r="10" fill="currentColor"/>
+      <circle cx="5" cy="7" r="10" fill="currentColor"/><circle cx="-6" cy="7" r="9" fill="currentColor"/>
+      <circle cx="0" cy="1" r="11" fill="currentColor"/>
+      <circle cx="0" cy="1" r="15" fill="#000" opacity=".08"/>
+      <circle cx="-5" cy="-5" r="6" fill="#fff" opacity=".18"/><circle cx="5" cy="-6" r="3.5" fill="#fff" opacity=".14"/>
+    </symbol>
+    <symbol id="sur-tree-1" viewBox="-20 -20 40 40" overflow="visible">
+      <circle cx="3" cy="4" r="16" fill="#000" opacity=".18"/>
+      <circle cx="0" cy="0" r="15" fill="currentColor"/>
+      <circle cx="0" cy="0" r="14" fill="none" stroke="#000" stroke-opacity=".12" stroke-width="2"/>
+      <path d="M0 -12 L0 12 M-11 -6 L11 6 M-11 6 L11 -6" stroke="#000" stroke-opacity=".1" stroke-width="1.2"/>
+      <circle cx="-5" cy="-5" r="6" fill="#fff" opacity=".17"/>
+    </symbol>
+    <symbol id="sur-tree-2" viewBox="-20 -20 40 40" overflow="visible">
+      <circle cx="3" cy="4" r="15" fill="#000" opacity=".18"/>
+      <circle cx="-5" cy="-4" r="8" fill="currentColor"/><circle cx="6" cy="-3" r="8" fill="currentColor"/>
+      <circle cx="0" cy="6" r="9" fill="currentColor"/><circle cx="0" cy="0" r="9" fill="currentColor"/>
+      <circle cx="0" cy="0" r="13" fill="#000" opacity=".07"/>
+      <circle cx="-4" cy="-5" r="4.5" fill="#fff" opacity=".2"/><circle cx="6" cy="-4" r="3" fill="#fff" opacity=".15"/>
+    </symbol>
   </defs>
 
   <!-- Pavimento alrededor del edificio (tapa el marco de lámina del CAD); no llega al edificio ni a los rótulos -->
@@ -106,6 +144,10 @@ const parked = (parking as number[][]).map(([x, y], i) => ({
   <rect x="150" y={Y0} width="8" height={Y1 - Y0} fill="#d9d6cf"/>
   <rect x="3192" y={Y0} width="8" height={Y1 - Y0} fill="#d9d6cf"/>
   {berms.map((b) => <rect x={b.x} y={Y0} width={b.w} height={Y1 - Y0} fill="#cfe3b8"/>)}
+  <rect x="-160" y={Y0} width="160" height={Y1 - Y0} fill="#cfe3b8"/>
+  <rect x="3370" y={Y0} width="160" height={Y1 - Y0} fill="#cfe3b8"/>
+  <rect x="236" y="140" width="2906" height="70" rx="18" fill="#d7e8c2"/>
+  <rect x="236" y="1605" width="2906" height="70" rx="18" fill="#d7e8c2"/>
 
   <text class="sur-street" transform="translate(19 930) rotate(-90)">AV. ALFREDO MENDIOLA</text>
   <text class="sur-street sm" transform="translate(128 930) rotate(-90)">PANAMERICANA NORTE</text>
@@ -128,10 +170,6 @@ const parked = (parking as number[][]).map(([x, y], i) => ({
   ))}
 
   {trees.map((t) => (
-    <g class="sur-tree">
-      <circle cx={f(t.x + 3)} cy={f(t.y + 4)} r={f(t.r)} fill="#000" opacity=".16"/>
-      <circle cx={f(t.x)} cy={f(t.y)} r={f(t.r)} fill={t.c}/>
-      <circle cx={f(t.x - t.r * 0.3)} cy={f(t.y - t.r * 0.3)} r={f(t.r * 0.55)} fill="#fff" opacity=".14"/>
-    </g>
+    <use href={`#sur-tree-${t.v}`} x="-20" y="-20" width="40" height="40" style={`color:${t.c}`} transform={`translate(${f(t.x)} ${f(t.y)}) scale(${t.s.toFixed(2)})`}/>
   ))}
 </g>
