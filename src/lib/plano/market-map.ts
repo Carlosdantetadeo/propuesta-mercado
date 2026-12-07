@@ -97,14 +97,14 @@ export async function startMarketMap(opts?:{admin?:boolean}){
     const items:string[]=[];
     if(q){
       const hits=puestos.filter(p=>geometry[p.codigo]&&normal(p.codigo).startsWith(q)).slice(0,6);
-      for(const p of hits)items.push(`<li class="code-hit"><button type="button" data-puesto="${esc(p.id)}"><i style="background:${esc(sectores.get(p.sector_id)?.color??'#ccc')}"></i><span class="grow">Puesto ${esc(p.codigo)} · ${esc(shortName(sectores.get(p.sector_id)?.nombre??''))}</span><small>${esc(p.estado==='disponible'?'Libre':'Ocupado')}</small></button></li>`);
+      for(const p of hits)items.push(`<li class="code-hit"><button type="button" data-puesto="${esc(p.id)}"><i style="background:${esc(sectores.get(p.sector_id)?.color??'#ccc')}"></i><span class="grow">Puesto ${esc(p.codigo)} · ${esc(shortName(sectores.get(p.sector_id)?.nombre??''))}</span><small>${esc(p.estado==='disponible'?'Disponible':'Ocupado')}</small></button></li>`);
     }
     if(!q)items.push(`<li><button type="button" data-sector="" aria-current="${current===''}"><i style="background:linear-gradient(135deg,#2fa35a 50%,#dc4b43 50%)"></i><span class="grow">Todo el mercado</span></button></li>`);
     for(const s of sectores.values()){
       if(!total.get(s.id))continue;
       if(q&&!normal(shortName(s.nombre)).includes(q)&&!normal(s.nombre).includes(q))continue;
       const n=libres.get(s.id)??0;
-      items.push(`<li><button type="button" data-sector="${esc(s.id)}" aria-current="${s.id===current}"><i style="background:${esc(s.color)}"></i><span class="grow">${esc(shortName(s.nombre))}</span><small class="${n?'':'none'}">${n?`${n} libres`:'agotado'}</small></button></li>`);
+      items.push(`<li><button type="button" data-sector="${esc(s.id)}" aria-current="${s.id===current}"><i style="background:${esc(s.color)}"></i><span class="grow">${esc(shortName(s.nombre))}</span><small class="${n?'':'none'}">${n?`${n} disponibles`:'agotado'}</small></button></li>`);
     }
     list.innerHTML=items.join('')||'<li class="empty">No se encontró ningún rubro ni puesto.</li>';
   }
