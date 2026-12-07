@@ -298,3 +298,14 @@ En el plano DWG del 5-DIC, `COSTURA` ocupa solo `V-211`–`220`; su contorno de 
 ### APUESTAS/LIBRES: se quitan del mapa las posiciones provisionales de `S-978`–`986`
 
 Mismo caso que `V-121`–`130`. No existen en el DWG del 5-DIC ni en el master plan; APUESTAS ocupa `S-971`–`973` y LIBRES desaparece de la franja. Sus rectángulos flotaban fuera del plano, por encima de la franja superior de servicios. Se borran de `plano-geometria.json`, a pedido del cliente: el mapa avisa «19 puestos pendientes de ubicar» y los puestos siguen en la base.
+
+## Actualización 2026-12-05 — tabla `actualizado 05-12`
+
+Fuente: `../../trabajo JOHANA mejorado/TABLA_DE_MERCADO_1028_actualizado_05-12.md`. Diff campo por campo contra la tabla `03-12` (la última aplicada): 1028 códigos en ambas, sin altas/bajas ni cambios de rubro, área o precio. Los 19 `ELIMINADO` (V-121..130, S-978..986) son los mismos de antes.
+
+8 cambios de estado:
+
+- A disponible: A-15, A-17, A-19 (PESCADO), A-443 (GOLOSINAS), A-560 (CHIFA), A-564 (FRUTOS SECOS).
+- A vendido: A-473 (P. SIERRA Y MENESTRA) → JEFFERSON BARZOLA BARZOLA; A-865 (VERDURAS) → MIGUEL ANGEL RODRIGUEZ BOHORQUEZ.
+
+SQL: `../../supabase/imports/20261205_sync_tabla_1028_05_12.sql` (mismo bloque con guarda de `separado`/`bloqueado` y conteo final 1028). `puestos-extraidos.csv` actualizado: 669 vendido / 359 disponible (incluye los 19 eliminados).
