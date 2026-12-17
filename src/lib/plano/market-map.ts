@@ -155,7 +155,7 @@ export async function startMarketMap(opts?:{admin?:boolean}){
     const adminExtra=provider.role==='admin'&&!esServicio(p.codigo)?acciones(p,'admin','').filter(a=>needsMotivo.has(a)&&a!=='bloquear'):[];
     box.innerHTML=open.map(a=>`<button type="button" data-kind="open" data-action="${a}" class="detail-action-btn">${actionLabel[a]}</button>`).join('')
       +adminExtra.map(a=>`<button type="button" data-kind="admin" data-action="${a}" class="detail-action-btn warn">${actionLabel[a]}</button>`).join('')
-      +(provider.role==='admin'?`<label class="detail-assign">Mover a sector<select id="assign-sector-select"><option value="">—</option>${[...sectores.values()].map(s=>`<option value="${esc(s.id)}" ${s.id===p.sector_id?'selected':''}>${esc(shortName(s.nombre))}</option>`).join('')}</select></label>`:'')
+      +(provider.role==='admin'?`<label class="detail-assign">Mover a rubro<select id="assign-sector-select"><option value="">—</option>${[...sectores.values()].map(s=>`<option value="${esc(s.id)}" ${s.id===p.sector_id?'selected':''}>${esc(shortName(s.nombre))}</option>`).join('')}</select></label>`:'')
       +`<div id="action-confirm" class="action-confirm" hidden><input id="action-motivo" type="text" placeholder="Motivo (obligatorio)" /><button type="button" id="action-confirm-go">Confirmar</button><button type="button" id="action-confirm-cancel">Cancelar</button></div>`
       +`<p id="action-error" class="action-error" hidden></p>`;
     const confirmBox=document.getElementById('action-confirm') as HTMLElement;
@@ -184,10 +184,10 @@ export async function startMarketMap(opts?:{admin?:boolean}){
     const sectorSelect=document.getElementById('assign-sector-select') as HTMLSelectElement|null;
     if(sectorSelect) sectorSelect.addEventListener('change',async()=>{
       const sectorId=sectorSelect.value;if(!sectorId||sectorId===p.sector_id)return;
-      const motivo=prompt('Motivo del cambio de sector:')??'';
+      const motivo=prompt('Motivo del cambio de rubro:')??'';
       if(!motivo.trim()){sectorSelect.value=p.sector_id;return;}
       try{ await provider.assign([{id:p.id,sector_id:sectorId,version:p.version}],motivo); }
-      catch(e){ showError(e instanceof Error?e.message:'No se pudo reasignar el sector.'); sectorSelect.value=p.sector_id; }
+      catch(e){ showError(e instanceof Error?e.message:'No se pudo reasignar el rubro.'); sectorSelect.value=p.sector_id; }
     });
   }
   function detail(id:string,zoom=false){
@@ -233,7 +233,7 @@ export async function startMarketMap(opts?:{admin?:boolean}){
     puestos=data.puestos.map(comoSeMuestra);sectores=new Map(data.sectores.map(s=>[s.id,s]));
     drawSectorWash(data);
     const selector=$<HTMLSelectElement>('map-sector'),previous=selector.value;
-    selector.innerHTML='<option value="">Todos los sectores</option>'+data.sectores.map(s=>`<option value="${esc(s.id)}">${esc(shortName(s.nombre))}</option>`).join('');selector.value=previous;
+    selector.innerHTML='<option value="">Todos los rubros</option>'+data.sectores.map(s=>`<option value="${esc(s.id)}">${esc(shortName(s.nombre))}</option>`).join('');selector.value=previous;
     // Los contadores cuentan solo los puestos que existen en el plano (DWG 5-DIC):
     // los que siguen en la base sin ubicación física no se suman.
     const enPlano=puestos.filter(p=>geometry[p.codigo]);
@@ -261,7 +261,7 @@ export async function startMarketMap(opts?:{admin?:boolean}){
   function closeDetail(){selected='';$('map-detail').hidden=true;nodes.forEach(n=>n.classList.remove('selected'));message();}
   svg.addEventListener('click',e=>{if(camera.suppressClick)return;const n=(e.target as Element).closest<SVGGElement>('[data-id]');if(n)detail(n.dataset.id!);else if(!$('map-detail').hidden)closeDetail();});
   svg.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){const n=(e.target as Element).closest<SVGGElement>('[data-id]');if(n){e.preventDefault();detail(n.dataset.id!);}}});
-  function search(){const q=normal($<HTMLInputElement>('map-search').value);if(!q)return;const exact=puestos.find(p=>normal(p.codigo)===q||p.codigo.split('-')[1]===q);if(exact){message();detail(exact.id,true);return;}const found=puestos.filter(matches).map(p=>geometry[p.codigo]).filter(Boolean);if(found.length){message();camera.fit(bounds(found));}else message('No se encontró ese puesto. Prueba con su código o sector.');}
+  function search(){const q=normal($<HTMLInputElement>('map-search').value);if(!q)return;const exact=puestos.find(p=>normal(p.codigo)===q||p.codigo.split('-')[1]===q);if(exact){message();detail(exact.id,true);return;}const found=puestos.filter(matches).map(p=>geometry[p.codigo]).filter(Boolean);if(found.length){message();camera.fit(bounds(found));}else message('No se encontró ese puesto. Prueba con su código o rubro.');}
   $('search-go').addEventListener('click',search);$('map-search').addEventListener('input',()=>{message();filters();});$('map-search').addEventListener('keydown',e=>{if((e as KeyboardEvent).key==='Enter')search();});
   $('map-sector').addEventListener('change',()=>{filters();syncSectorTag();measureInsets();const found=puestos.filter(matches).map(p=>geometry[p.codigo]).filter(Boolean);if(found.length)camera.fit(bounds(found));});
   document.querySelectorAll<HTMLButtonElement>('[data-state]').forEach(b=>b.addEventListener('click',()=>{state=b.dataset.state!;document.querySelectorAll('[data-state]').forEach(n=>n.setAttribute('aria-pressed',String(n===b)));filters();}));
