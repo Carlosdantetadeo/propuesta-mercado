@@ -23,6 +23,11 @@ const tipoDePuesto=(codigo:string):Tipo=>{
   if(pre==='S') return {cat:'Servicios',area:9,dim:'2 × 4.5 m'};
   return {cat:'Alimentos y varios',area:9,dim:'3 × 3 m'};
 };
+// Puestos de servicio (S-...): en el plano se muestran siempre como Bloqueados
+// (naranja), no como ocupados, aunque en la base figuren vendidos a PROMMASA.
+const esServicio=(codigo:string)=>codigo.startsWith('S-');
+const comoSeMuestra=(p:Puesto):Puesto=>esServicio(p.codigo)?{...p,estado:'bloqueado'}:p;
+const estadoCorto=(p:Puesto)=>p.estado==='disponible'?'Disponible':p.estado==='bloqueado'?'Bloqueado':'Ocupado';
 const ubicacionPuesto=(cat:string,precio:number):string=>({
   'Alimentos y varios':{71000:'Esquina',66000:'Centro'},
   'Comida':{82000:'Isla',77000:'Esquina',71000:'Centro'},
@@ -97,7 +102,7 @@ export async function startMarketMap(opts?:{admin?:boolean}){
     const items:string[]=[];
     if(q){
       const hits=puestos.filter(p=>geometry[p.codigo]&&normal(p.codigo).startsWith(q)).slice(0,6);
-      for(const p of hits)items.push(`<li class="code-hit"><button type="button" data-puesto="${esc(p.id)}"><i style="background:${esc(sectores.get(p.sector_id)?.color??'#ccc')}"></i><span class="grow">Puesto ${esc(p.codigo)} · ${esc(shortName(sectores.get(p.sector_id)?.nombre??''))}</span><small>${esc(p.estado==='disponible'?'Disponible':'Ocupado')}</small></button></li>`);
+      for(const p of hits)items.push(`<li class="code-hit"><button type="button" data-puesto="${esc(p.id)}"><i style="background:${esc(sectores.get(p.sector_id)?.color??'#ccc')}"></i><span class="grow">Puesto ${esc(p.codigo)} · ${esc(shortName(sectores.get(p.sector_id)?.nombre??''))}</span><small>${esc(estadoCorto(p))}</small></button></li>`);
     }
     if(!q)items.push(`<li><button type="button" data-sector="" aria-current="${current===''}"><i style="background:linear-gradient(135deg,#2fa35a 50%,#dc4b43 50%)"></i><span class="grow">Todo el mercado</span></button></li>`);
     for(const s of sectores.values()){
@@ -137,7 +142,7 @@ export async function startMarketMap(opts?:{admin?:boolean}){
   function message(text=''){ $('map-message').textContent=text;$('map-message').hidden=!text; }
   function matches(p:Puesto){
     const q=normal($<HTMLInputElement>('map-search').value),sector=$<HTMLSelectElement>('map-sector').value;
-    return (!state||(state==='ocupado'?p.estado==='vendido'||p.estado==='bloqueado':p.estado===state))&&(!sector||p.sector_id===sector)&&(!q||normal(p.codigo).includes(q)||normal(sectores.get(p.sector_id)?.nombre??'').includes(q));
+    return (!state||(state==='ocupado'?p.estado==='vendido':p.estado===state))&&(!sector||p.sector_id===sector)&&(!q||normal(p.codigo).includes(q)||normal(sectores.get(p.sector_id)?.nombre??'').includes(q));
   }
   function filters(){let count=0;for(const p of puestos){const match=matches(p);if(match&&geometry[p.codigo])count++;nodes.get(p.id)?.classList.toggle('dimmed',!match);}$('visible-map-count').textContent=`${count} de ${puestos.filter(p=>geometry[p.codigo]).length} puestos`;$('map-detail').hidden=!selected;}
   function lod(){const scale=Math.hypot(svg.getScreenCTM()?.a??1,svg.getScreenCTM()?.b??0);nodes.forEach((node)=>{const w=Number(node.dataset.width);node.classList.toggle('code-hidden',w*scale<23);});document.getElementById('map-rubros')?.classList.toggle('rubros-off',scale>=0.82);}
@@ -147,7 +152,7 @@ export async function startMarketMap(opts?:{admin?:boolean}){
     const box=document.getElementById('detail-actions');if(!box)return;
     // "Separar" y "Bloquear" se ocultan del plano por pedido del cliente.
     const open:('separar'|'liberar')[]=p.estado==='separado'?['liberar']:[];
-    const adminExtra=provider.role==='admin'?acciones(p,'admin','').filter(a=>needsMotivo.has(a)&&a!=='bloquear'):[];
+    const adminExtra=provider.role==='admin'&&!esServicio(p.codigo)?acciones(p,'admin','').filter(a=>needsMotivo.has(a)&&a!=='bloquear'):[];
     box.innerHTML=open.map(a=>`<button type="button" data-kind="open" data-action="${a}" class="detail-action-btn">${actionLabel[a]}</button>`).join('')
       +adminExtra.map(a=>`<button type="button" data-kind="admin" data-action="${a}" class="detail-action-btn warn">${actionLabel[a]}</button>`).join('')
       +(provider.role==='admin'?`<label class="detail-assign">Mover a sector<select id="assign-sector-select"><option value="">—</option>${[...sectores.values()].map(s=>`<option value="${esc(s.id)}" ${s.id===p.sector_id?'selected':''}>${esc(shortName(s.nombre))}</option>`).join('')}</select></label>`:'')
@@ -225,7 +230,7 @@ export async function startMarketMap(opts?:{admin?:boolean}){
     if(parts.length){wash.innerHTML=parts.join('');washDrawn=true;}
   }
   function render(data:Snapshot){
-    puestos=data.puestos;sectores=new Map(data.sectores.map(s=>[s.id,s]));
+    puestos=data.puestos.map(comoSeMuestra);sectores=new Map(data.sectores.map(s=>[s.id,s]));
     drawSectorWash(data);
     const selector=$<HTMLSelectElement>('map-sector'),previous=selector.value;
     selector.innerHTML='<option value="">Todos los sectores</option>'+data.sectores.map(s=>`<option value="${esc(s.id)}">${esc(shortName(s.nombre))}</option>`).join('');selector.value=previous;
@@ -233,10 +238,11 @@ export async function startMarketMap(opts?:{admin?:boolean}){
     // los que siguen en la base sin ubicación física no se suman.
     const enPlano=puestos.filter(p=>geometry[p.codigo]);
     $('count-free').textContent=String(enPlano.filter(p=>p.estado==='disponible').length);
-    $('count-occupied').textContent=String(enPlano.filter(p=>p.estado==='vendido'||p.estado==='bloqueado').length);
+    $('count-occupied').textContent=String(enPlano.filter(p=>p.estado==='vendido').length);
+    const cBlocked=document.getElementById('count-blocked');if(cBlocked)cBlocked.textContent=String(enPlano.filter(p=>p.estado==='bloqueado').length);
     $('count-total').textContent=String(enPlano.length);
     const fFree=document.getElementById('f-free'),fOcc=document.getElementById('f-occ');
-    if(fFree)fFree.textContent=$('count-free').textContent;if(fOcc)fOcc.textContent=$('count-occupied').textContent;
+    if(fFree)fFree.textContent=$('count-free').textContent;const fBlk=document.getElementById('f-blocked');if(fBlk)fBlk.textContent=cBlocked?.textContent??'';if(fOcc)fOcc.textContent=$('count-occupied').textContent;
     $('market-stalls').replaceChildren();nodes.clear();
     for(const p of puestos){
       const r=geometry[p.codigo];if(!r)continue;
