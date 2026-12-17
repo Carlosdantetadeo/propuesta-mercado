@@ -52,7 +52,7 @@
     .stats{display:flex;gap:14px;flex-wrap:wrap;margin:0 0 10px}
     .stat{flex:1;min-width:150px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:15px 18px;box-shadow:var(--shadow);position:relative;overflow:hidden}
     .stat::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:#d4dacf}
-    .stat.occ::before{background:var(--red)}.stat.ok::before{background:var(--green)}
+    .stat.occ::before{background:var(--red)}.stat.blk::before{background:#f28c28}.stat.blk b{color:#d9730d}.stat.ok::before{background:var(--green)}
     .stat b{font-size:30px;font-weight:800;display:block;font-variant-numeric:tabular-nums;letter-spacing:-.5px;line-height:1.1}
     .stat span{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.7px;font-weight:700;margin-top:3px;display:block}
     .stat.ok b{color:var(--green)}.stat.occ b{color:var(--red)}
@@ -91,7 +91,7 @@
     .pill.disponible{background:var(--greenbg);color:var(--green-ink)}
     .pill.vendido{background:var(--redbg);color:var(--red-ink)}
     .pill.separado{background:var(--amberbg);color:#9a6414}
-    .pill.bloqueado{background:#eef1f4;color:#55606b}
+    .pill.bloqueado{background:#fff1e3;color:#b35a00}
     .pill .dot{width:7px;height:7px;border-radius:50%;background:currentColor}
     .rowactions{display:flex;gap:7px;justify-content:flex-end}
     td.actions{text-align:right}
@@ -185,6 +185,7 @@
     <div class="stats">
       <div class="stat"><b id="s-total">—</b><span>Puestos</span></div>
       <div class="stat occ"><b id="s-occ">—</b><span>Ocupados</span></div>
+      <div class="stat blk"><b id="s-blk">—</b><span>Bloqueados</span></div>
       <div class="stat"><b id="s-sep">—</b><span>Separados</span></div>
       <div class="stat ok"><b id="s-ok">—</b><span>Disponibles</span></div>
     </div>
@@ -198,6 +199,7 @@
         <button data-e="" class="on">Todos</button>
         <button data-e="disponible">Disponibles</button>
         <button data-e="vendido">Ocupados</button>
+        <button data-e="bloqueado">Bloqueados</button>
       </div>
       <span class="count" id="count"></span>
       <button class="btn sm" id="download-csv">Descargar CSV ↓</button>
@@ -294,6 +296,9 @@
         if(error){ $('load-err').textContent='Error al cargar los puestos: '+error.message; $('load-err').hidden=false; break; }
         puestos.push(...(data as any)); if(!data || data.length<1000) break;
       }
+      // Puestos de servicio (S-...): se muestran siempre como Bloqueados, igual que en el plano,
+      // aunque en la base figuren vendidos a PROMMASA.
+      for(const p of puestos) if(esServicio(p.codigo)) p.estado='bloqueado';
       render();
     }
     function filtered(){
@@ -303,16 +308,18 @@
       return puestos.filter(p=>{
         if(sec && p.sector_id!==sec) return false;
         if(est==='disponible' && p.estado!=='disponible') return false;
-        if(est==='vendido' && !(p.estado==='vendido'||p.estado==='bloqueado')) return false;
+        if(est==='vendido' && p.estado!=='vendido') return false;
+        if(est==='bloqueado' && p.estado!=='bloqueado') return false;
         if(q){ const occ=p.ocupante?`${p.ocupante.nombre||''} ${p.ocupante.documento||''}`:''; const hay=`${p.codigo} ${sectores.get(p.sector_id)||''} ${occ}`.toLowerCase(); if(!hay.includes(q)) return false; }
         return true;
       });
     }
     function render(){
-      const occ=puestos.filter(p=>p.estado==='vendido'||p.estado==='bloqueado').length;
+      const occ=puestos.filter(p=>p.estado==='vendido').length;
+      const blk=puestos.filter(p=>p.estado==='bloqueado').length;
       const sep=puestos.filter(p=>p.estado==='separado').length;
       const ok=puestos.filter(p=>p.estado==='disponible').length;
-      $('s-total').textContent=String(puestos.length); $('s-occ').textContent=String(occ); $('s-sep').textContent=String(sep); $('s-ok').textContent=String(ok);
+      $('s-total').textContent=String(puestos.length); $('s-occ').textContent=String(occ); $('s-sep').textContent=String(sep); $('s-blk').textContent=String(blk); $('s-ok').textContent=String(ok);
       const pct=puestos.length?Math.round(occ/puestos.length*100):0;
       ($('ratio-fill') as HTMLElement).style.width=pct+'%';
       $('ratio-pct').textContent=pct+'% ocupado';
@@ -372,6 +379,7 @@
       if(idV) openVer(puestos.find(p=>p.id===idV)!);
     });
 
+    function esServicio(codigo:string){ return codigo.startsWith('S-'); }
     function openOcupar(p:Puesto){
       modalTarget=p;
       $('ocupar-sub').textContent=`${p.codigo} · ${sectores.get(p.sector_id)||''} · ${money(p.precio)}`;
@@ -399,6 +407,7 @@
       $('ver-sub').textContent=`${p.codigo} · ${sectores.get(p.sector_id)||''} · ${money(p.precio)}`;
       const rows=[['Nombre',o.nombre],['Documento',o.documento],['Teléfono',o.telefono],['Referencia',o.referencia],['Registrado',o.fecha?new Date(o.fecha).toLocaleDateString('es-PE'):'']];
       $('ver-body').innerHTML=rows.filter(r=>r[1]).map(r=>`<div class="view-row"><span>${r[0]}</span><b>${esc(r[1])}</b></div>`).join('')||'<p class="sub">Sin datos de ocupante registrados.</p>';
+      ($('ver-liberar') as HTMLElement).hidden=esServicio(p.codigo);
       ($('modal-ver') as HTMLElement).hidden=false;
     }
     $('ver-close').addEventListener('click',()=>($('modal-ver') as HTMLElement).hidden=true);
