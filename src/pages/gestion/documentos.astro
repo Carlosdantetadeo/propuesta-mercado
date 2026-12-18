@@ -1,0 +1,115 @@
+---
+// Documentos para firmar: comerciales (asesor) y admin generan contrato, Anexo I,
+// constancia y reglamento con los datos de la matriz. Cada documento sale por separado.
+// Los comerciales no ven la matriz: buscan con DNI/telefono enmascarados y cada
+// emision queda registrada (documento_datos). El Word editable es solo para admin.
+import '../../styles/admin.css';
+---
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#EE7326" />
+  <meta name="robots" content="noindex" />
+  <link rel="icon" type="image/png" href="/brand/favicon-32.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Oswald:wght@600&display=swap" rel="stylesheet" />
+  <title>Documentos · PROMASA</title>
+</head>
+<body>
+  <div id="login" class="login" hidden>
+    <form id="login-form" class="card">
+      <div class="brand" style="margin-bottom:14px">PROMASA <small>Documentos para firmar</small></div>
+      <h1>Ingreso del equipo comercial</h1>
+      <p>Genera e imprime el contrato, el Anexo I, la constancia de separación y el reglamento de cada socio.</p>
+      <p id="login-err" class="err" hidden></p>
+      <label>Correo<input id="email" type="email" autocomplete="username" required /></label>
+      <label>Contraseña<input id="password" type="password" autocomplete="current-password" required /></label>
+      <button class="btn primary" type="submit" style="width:100%;margin-top:4px">Entrar</button>
+    </form>
+  </div>
+
+  <div id="dash" class="wrap" hidden>
+    <header class="top">
+      <div class="brand">PROMASA <small>Documentos para firmar</small></div>
+      <nav class="nav"><a href="/gestion/matriz" data-solo-admin hidden>Matriz</a><a href="/gestion/documentos" class="on">Documentos</a><a href="/gestion/firmas">Firmas</a></nav>
+      <div class="account">
+        <span id="who" class="badge-admin">—</span>
+        <button id="btn-plantillas" class="btn sm" hidden>Plantillas</button>
+        <button data-logout class="btn sm">Salir</button>
+      </div>
+    </header>
+
+    <p id="demo-banner" class="demo-banner" hidden><b>MODO DEMOSTRACIÓN.</b> Socios ficticios y plantillas de tu carpeta local. Sirve para revisar cómo salen los documentos antes de conectar Supabase.</p>
+    <p id="load-err" class="err" hidden style="margin:0 0 12px"></p>
+
+    <div class="docs-layout">
+      <!-- lista de socios -->
+      <aside class="docs-list">
+        <span class="search"><input id="q" type="search" placeholder="Nombre, N°, DNI completo o puesto…" autocomplete="off" /></span>
+        <p class="count" id="count" style="margin:8px 2px 6px"></p>
+        <ul id="lista" class="socios-ul"></ul>
+      </aside>
+
+      <!-- socio elegido -->
+      <section class="docs-main">
+        <div id="vacio" class="docs-empty">
+          <b>Elige un socio</b>
+          <span>Búscalo por nombre, N° de orden, DNI o código de puesto. Luego marca los documentos que necesitas.</span>
+        </div>
+        <div id="sel" hidden>
+          <div class="sec sel-head">
+            <div>
+              <h2 id="sel-nombre"></h2>
+              <p id="sel-sub"></p>
+              <div class="chips" id="sel-locales" style="margin-top:8px;max-width:none"></div>
+            </div>
+            <label class="f" style="min-width:190px">Fecha de firma
+              <input id="fecha-firma" type="date" />
+            </label>
+          </div>
+          <p id="sel-err" class="err" hidden></p>
+          <div id="docs-cards" class="docs-cards"></div>
+          <div class="docs-actions">
+            <span class="msg" id="docs-msg"></span>
+            <button class="btn" id="btn-word" hidden>Descargar Word ↓</button>
+            <button class="btn primary" id="btn-generar">Ver e imprimir</button>
+          </div>
+          <p class="hint-legal">Cada documento se genera con los datos actuales de la matriz y queda registrado quién lo emitió y cuándo. Si un dato está mal, debe corregirlo el administrador en la Matriz; no se edita en el documento.</p>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- vista previa / impresión -->
+  <div id="preview" class="preview-bg" hidden>
+    <div class="preview">
+      <div class="preview-head">
+        <div class="tabs" id="prev-tabs"></div>
+        <div class="preview-acts">
+          <button class="btn primary" id="prev-print">Imprimir / Guardar PDF</button>
+          <button class="btn" id="prev-close">Cerrar ✕</button>
+        </div>
+      </div>
+      <div class="preview-body"><p id="prev-load" class="empty">Preparando documentos…</p><div id="prev-frames"></div></div>
+    </div>
+  </div>
+
+  <!-- plantillas (editor) -->
+  <div id="plantillas" class="modal-bg" hidden>
+    <div class="modal wide">
+      <h2>Plantillas Word</h2>
+      <p class="sub">Son los documentos oficiales con <code>{'{campos}'}</code> en lugar de los datos del socio (las genera <code>scripts/crear-plantillas.py</code>). Al reemplazar una, todos los documentos nuevos salen con la versión subida. Solo el superadministrador puede subirlas.</p>
+      <p id="plant-err" class="err" hidden></p>
+      <div id="plant-list"></div>
+      <div class="foot"><button type="button" class="btn" id="plant-close">Cerrar</button></div>
+    </div>
+  </div>
+
+  <script>
+    import '../../lib/documentos/app';
+  </script>
+</body>
+</html>

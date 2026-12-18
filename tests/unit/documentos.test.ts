@@ -1,0 +1,80 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import Docxtemplater from 'docxtemplater';
+import PizZip from 'pizzip';
+import { datosPlantilla, enLetras, faltantes } from '../../src/lib/documentos/datos';
+import { firmasVacias, type Parametros, type Socio } from '../../src/lib/matriz/calculo';
+
+const P = { tea: 0.17, desgravamen_mensual: 0.0005, portes_mensual: 10, moneda: 'DÓLARES AMERICANOS', banco: 'BANCO',
+  titular_cuenta: 'TITULAR', cuenta_dolares: '1', cci_dolares: '2', cuenta_soles: '3', cci_soles: '4' } as Parametros;
+const local = (codigo: string, precio: number, ubicacion: string, area = 9) =>
+  ({ orden: 1, codigo, area, coeficiente: area === 9 ? 0.00098 : 0.001, rubro: null, ubicacion, precio });
+const socio = (extra: Partial<Socio> = {}): Socio => ({
+  id: 'x', n_orden: 7, tipo_socio: 'A', item: null, nombre: 'PERSONA DE PRUEBA', dni: '12345678', copia_dni: true,
+  fecha_nacimiento: '1980-01-02', dni_caducidad: '2030-05-06', dni_no_caduca: false, telefono: '999888777', email: null,
+  direccion: 'CALLE FALSA 123', estado_civil: 'SOLTERO', conyuge_nombre: null, conyuge_dni: null, ciudad: 'LIMA', distrito: 'COMAS',
+  rubro: 'FRUTAS', mercado_actual: null, tipo_comprador: 'COMERCIANTE', fecha_registro: null, aporte: 1500, descuento: 7500,
+  pago_anticipado: 1500, contrato_10: 15350, pago_3_meses: 16850, fecha_pago_3_meses: '2027-02-28', n_cuotas: 60,
+  inicio_cuotas: '2028-01-30', separacion_monto: 1500, separacion_fecha: '2026-08-01', observaciones: null, version: 1,
+  locales: [local('A-1', 66000, 'ESQUINA'), local('A-2', 55000, 'CENTRO'), local('C-9', 55000, 'CENTRO', 10)],
+  firmas: firmasVacias(), ...extra,
+});
+
+test('montos en letras', () => {
+  assert.equal(enLetras(1500), 'MIL QUINIENTOS');
+  assert.equal(enLetras(100), 'CIEN');
+  assert.equal(enLetras(121), 'CIENTO VEINTIUNO');
+  assert.equal(enLetras(21000), 'VEINTIÚN MIL');
+  assert.equal(enLetras(31500), 'TREINTA Y UN MIL QUINIENTOS');
+  assert.equal(enLetras(176000), 'CIENTO SETENTA Y SEIS MIL');
+  assert.equal(enLetras(2500.5), 'DOS MIL QUINIENTOS CON 50/100');
+  assert.equal(enLetras(1000000), 'UN MILLÓN');
+});
+
+test('datos del documento: comprador, conyuge, constancia y totales coherentes', () => {
+  const d = datosPlantilla(socio(), P, '2026-12-17');
+  assert.equal(d.comprador, 'PERSONA DE PRUEBA con DNI No. 12345678');
+  assert.equal(d.hay_conyuge, false);
+  assert.deepEqual([d.dia_firma, d.mes_firma, d.anio_firma, d.fecha_firma_larga], ['17', 'diciembre', '2026', '17 de Diciembre de 2026']);
+  assert.deepEqual(d.locales.map(l => [l.codigo, l.coeficiente]), [['A-1', '0.098%'], ['A-2', '0.098%'], ['C-9', '0.100%']]);
+  assert.equal(d.locales_texto, 'A-1, A-2 Y C-9');
+  assert.equal(d.ubicacion_texto, '1 ESQUINA Y 2 CENTROS');
+  assert.equal(d.area_texto, '9M2 Y 10M2');
+  assert.deepEqual([d.sep_monto, d.sep_letras, d.fecha_constancia], ['1,500.00', 'MIL QUINIENTOS', '01 de Agosto de 2026']);
+  assert.deepEqual([d.monto_financiar, d.cuota_mensual, d.total_cuotas, d.t_cuota, d.t_amortizacion], ['134,800.00', '3,341.42', '200,485.15', '200,485.15', '134,800.00']);
+  assert.equal(d.cuotas.length, 60);
+  const c = datosPlantilla(socio({ estado_civil: 'CASADO', conyuge_nombre: 'CONYUGE DE PRUEBA', conyuge_dni: '87654321' }), P, '2026-12-17');
+  assert.equal(c.comprador, 'PERSONA DE PRUEBA con DNI No. 12345678 y su cónyuge CONYUGE DE PRUEBA con DNI No. 87654321');
+  assert.equal(c.hay_conyuge, true);
+});
+
+test('faltantes bloquean documentos incompletos', () => {
+  assert.deepEqual(faltantes('contrato', socio(), P), []);
+  assert.ok(faltantes('contrato', socio({ estado_civil: 'CASADA' }), P).some(f => f.includes('cónyuge')));
+  assert.ok(faltantes('contrato', socio({ dni: null }), P).includes('DNI válido del socio'));
+  assert.ok(faltantes('contrato', socio({ locales: [] }), P).includes('al menos un local'));
+  assert.deepEqual(faltantes('reglamento', socio({ locales: [], distrito: null }), P), []);
+  assert.ok(faltantes('constancia', socio({ separacion_fecha: null }), P).includes('fecha de separación'));
+});
+
+// Las plantillas son privadas (supabase/privado/, fuera de git). Si estan, se valida que
+// se llenen sin errores y sin dejar ningun {campo} sin reemplazar.
+const DIR = 'supabase/privado/plantillas/';
+for (const archivo of ['contrato.docx', 'anexo-i.docx', 'constancia.docx', 'reglamento.docx']) {
+  test(`plantilla ${archivo} se llena completa`, { skip: !existsSync(DIR + archivo) && 'plantillas no disponibles' }, () => {
+    for (const s of [socio(), socio({ estado_civil: 'CASADO', conyuge_nombre: 'CONYUGE DE PRUEBA', conyuge_dni: '87654321' })]) {
+      const doc = new Docxtemplater(new PizZip(readFileSync(DIR + archivo)), { paragraphLoop: true, linebreaks: true, nullGetter: () => '' });
+      doc.render(datosPlantilla(s, P, '2026-12-17'));
+      const xml = doc.getZip().file('word/document.xml')!.asText();
+      const txt = xml.replace(/<[^>]+>/g, '');
+      assert.ok(!/[{}]/.test(txt), 'quedó un {campo} sin llenar');
+      assert.ok(txt.includes('PERSONA DE PRUEBA'));
+      if (archivo === 'contrato.docx') {
+        assert.equal(txt.includes('CONYUGE DE PRUEBA'), !!s.conyuge_nombre);
+        assert.ok(txt.includes('0.098%') && !txt.includes('0.98%'));
+        assert.ok(txt.includes('$200,485.15'));
+      }
+    }
+  });
+}
