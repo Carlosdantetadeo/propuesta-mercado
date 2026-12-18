@@ -1,0 +1,105 @@
+---
+// Modulo Firmas: admin y comerciales llevan el proceso de firma de cada socio
+// (Anexo I enviado -> firmado -> cita -> contrato firmado) y suben los escaneos firmados
+// a un archivo privado. Las reglas reales estan en la base (202612180003_firmas.sql).
+import '../../styles/admin.css';
+---
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#EE7326" />
+  <meta name="robots" content="noindex" />
+  <link rel="icon" type="image/png" href="/brand/favicon-32.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Oswald:wght@600&display=swap" rel="stylesheet" />
+  <title>Firmas · PROMASA</title>
+</head>
+<body>
+  <div id="login" class="login" hidden>
+    <form id="login-form" class="card">
+      <div class="brand" style="margin-bottom:14px">PROMASA <small>Firmas</small></div>
+      <h1>Ingreso del equipo comercial</h1>
+      <p>Seguimiento de la firma del Anexo I y del contrato de cada socio.</p>
+      <p id="login-err" class="err" hidden></p>
+      <label>Correo<input id="email" type="email" autocomplete="username" required /></label>
+      <label>Contraseña<input id="password" type="password" autocomplete="current-password" required /></label>
+      <button class="btn primary" type="submit" style="width:100%;margin-top:4px">Entrar</button>
+    </form>
+  </div>
+
+  <div id="dash" class="wrap" hidden>
+    <header class="top">
+      <div class="brand">PROMASA <small>Firmas de socios</small></div>
+      <nav class="nav"><a href="/gestion/matriz" data-solo-admin hidden>Matriz</a><a href="/gestion/documentos">Documentos</a><a href="/gestion/firmas" class="on">Firmas</a></nav>
+      <div class="account">
+        <span id="who" class="badge-admin">—</span>
+        <button data-logout class="btn sm">Salir</button>
+      </div>
+    </header>
+
+    <p id="demo-banner" class="demo-banner" hidden><b>MODO DEMOSTRACIÓN.</b> Socios ficticios en memoria: nada se guarda. Los archivos que subas solo se ven en esta pestaña.</p>
+    <p id="load-err" class="err" hidden style="margin:0 0 12px"></p>
+
+    <div class="stats etapas" id="stats"></div>
+
+    <div class="toolbar" style="margin-top:14px">
+      <div class="seg" id="vista">
+        <button data-v="bandeja" class="on">Bandeja</button><button data-v="agenda">Agenda de citas</button>
+      </div>
+      <span class="search"><input id="q" type="search" placeholder="Buscar nombre, N° o puesto…" /></span>
+      <span class="count" id="count"></span>
+    </div>
+
+    <div id="v-bandeja" class="tablewrap t-firmas">
+      <table>
+        <thead><tr><th class="num">N°</th><th>Socio</th><th>Etapa</th><th>Cita de firma</th><th>Escaneos</th><th>Último cambio</th><th></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div id="empty" class="empty" hidden>Sin socios en esta etapa.</div>
+    </div>
+
+    <div id="v-agenda" hidden></div>
+  </div>
+
+  <!-- FICHA DE FIRMA -->
+  <div id="ficha" class="drawer-bg" hidden>
+    <div class="drawer narrow">
+      <div class="drawer-head">
+        <div><h2 id="f-titulo">Socio</h2><p id="f-sub"></p></div>
+        <div style="display:flex;gap:8px"><a id="f-docs" class="btn sm" href="/gestion/documentos">Imprimir documentos</a><button type="button" class="btn sm" data-cerrar>Cerrar ✕</button></div>
+      </div>
+      <div class="drawer-body">
+        <p id="f-err" class="err" hidden></p>
+        <ol class="pasos" id="pasos"></ol>
+
+        <section class="sec">
+          <h3>Letras / pagos pendientes</h3>
+          <div style="display:flex;gap:8px;align-items:flex-start">
+            <textarea id="letras" rows="2" maxlength="500" placeholder="Ej.: falta letra de marzo, debe 10% del contrato…"></textarea>
+            <button class="btn sm" id="btn-letras">Guardar</button>
+          </div>
+        </section>
+
+        <section class="sec">
+          <h3>Archivo de escaneos</h3>
+          <div class="otro-escaneo">
+            <select id="otro-doc"><option value="constancia">Constancia de separación</option><option value="reglamento">Reglamento (recepción)</option><option value="otro">Otro documento</option></select>
+            <label class="btn sm">Subir…<input type="file" id="otro-file" accept="application/pdf,image/jpeg,image/png" hidden /></label>
+          </div>
+          <ul class="escaneos" id="escaneos"></ul>
+          <p class="hint-legal">Los escaneos se guardan en un archivo privado y no se pueden reemplazar ni borrar. Si uno está mal, el administrador lo anula indicando el motivo y se sube el correcto.</p>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script>
+    import '../../lib/firmas/app';
+  </script>
+</body>
+</html>

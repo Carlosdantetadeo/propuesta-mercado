@@ -1,0 +1,253 @@
+// Reglas de la matriz de socios: lectura solo admin+2FA, escritura solo el editor
+// unico (+2FA), calculos identicos al SIMULADOR, reasignacion de locales atomica.
+import { PGlite } from '@electric-sql/pglite';
+import { readFile } from 'node:fs/promises';
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+
+let db;
+const U = {
+  editor: '40000000-0000-4000-8000-000000000001',
+  admin2: '40000000-0000-4000-8000-000000000002',
+  asesor: '40000000-0000-4000-8000-000000000003',
+};
+const S1 = '50000000-0000-4000-8000-000000000001';
+const S2 = '50000000-0000-4000-8000-000000000002';
+
+// Ejecuta como usuario autenticado; aal2=true simula sesion con 2FA verificado.
+const as = (user, sql, params = [], aal2 = true) => db.transaction(async tx => {
+  await tx.exec('set local role authenticated');
+  await tx.query("select set_config('request.jwt.claim.sub',$1,true)", [U[user]]);
+  await tx.query("select set_config('request.jwt.claims',$1,true)",
+    [JSON.stringify({ sub: U[user], aal: aal2 ? 'aal2' : 'aal1' })]);
+  return tx.query(sql, params);
+});
+const rejects = (p, re) => assert.rejects(p, re);
+
+before(async () => {
+  db = new PGlite();
+  await db.exec(`
+    create role anon; create role authenticated;
+    create schema auth;
+    create table auth.users(id uuid primary key);
+    create function auth.uid() returns uuid language sql stable as
+      $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+    create function auth.jwt() returns jsonb language sql stable as
+      $$ select coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb $$;
+    grant usage on schema public,auth to anon,authenticated;
+    grant execute on function auth.uid(), auth.jwt() to anon,authenticated;
+  `);
+  await db.exec(await readFile('supabase/migrations/202610200001_base_comercial.sql', 'utf8'));
+  await db.exec(await readFile('supabase/migrations/202610200002_sectores_bloqueos.sql', 'utf8'));
+  await db.exec(await readFile('supabase/migrations/202612180001_matriz_socios.sql', 'utf8'));
+  // storage minimo (en Supabase ya existe) para la migracion de documentos
+  await db.exec(`create schema storage;
+    create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
+    create table storage.objects(id uuid primary key default gen_random_uuid(), bucket_id text, name text);
+    alter table storage.objects enable row level security;
+    grant usage on schema storage to authenticated; grant select, insert on storage.objects to authenticated;`);
+  await db.exec(await readFile('supabase/migrations/202612180002_documentos.sql', 'utf8'));
+  await db.exec(await readFile('supabase/migrations/202612180003_firmas.sql', 'utf8'));
+  U.lector = '40000000-0000-4000-8000-000000000004';
+  for (const [k, uid] of Object.entries(U)) {
+    await db.query('insert into auth.users values($1)', [uid]);
+    await db.query('insert into perfiles(id,nombre,rol) values ($1,$2,$3)', [uid, k, k === 'asesor' || k === 'lector' ? k : 'admin']);
+  }
+  // Gestion es un acceso aparte del panel de Puestos: admin2 es admin de Puestos SIN acceso a Gestion.
+  await db.query("update perfiles set acceso_gestion='superadmin' where id=$1", [U.editor]);
+  await db.query("update perfiles set acceso_gestion='comercial' where id=$1", [U.asesor]);
+  await db.exec(`insert into puestos(codigo,area) values ('A-811',9),('A-813',9),('A-865',9),('C-1027',10),('C-1028',9);
+    insert into matriz_parametros(tea,desgravamen_mensual,portes_mensual,banco,titular_cuenta,cuenta_dolares,
+      cci_dolares,cuenta_soles,cci_soles,vendedor_razon_social,vendedor_ruc,vendedor_domicilio,vendedor_partida,
+      firmante1_nombre,firmante1_dni,firmante1_cargo)
+    values (0.17,0.0005,10,'BANCO','TITULAR','1','2','3','4','VENDEDOR SA','20000000001','DOMICILIO','P-1',
+      'FIRMANTE','00000000','Gerente General');
+    insert into socios(id,n_orden,tipo_socio,nombre,dni,descuento,pago_anticipado,contrato_10,pago_3_meses,n_cuotas,inicio_cuotas)
+    values ('${S1}',135,'C','SOCIO DE PRUEBA UNO','40000001',7500,1500,15350,16850,60,'2028-01-30'),
+           ('${S2}',136,'A','SOCIO DE PRUEBA DOS','40000002',0,0,0,0,60,'2028-01-30');
+    insert into socio_locales(socio_id,orden,puesto_codigo,precio) values
+      ('${S1}',1,'A-811',66000),('${S1}',2,'A-813',55000),('${S1}',3,'A-865',55000),
+      ('${S2}',1,'C-1027',30000);`);
+});
+after(async () => { await db?.close(); });
+
+test('cuota del simulador coincide con la matriz y el contrato', async () => {
+  const q = async (m, n) => Number((await db.query('select cuota_simulador($1,$2,0.17,0.0005,10) c', [m, n])).rows[0].c);
+  assert.equal(await q(60000, 60), 1492.83);   // fila 1 de la matriz
+  assert.equal(await q(134800, 60), 3341.42);  // contrato de ejemplo
+  assert.equal(await q(41000, 60), 1023.27);   // hoja del simulador
+  assert.equal(await q(42000, 72), 937.52);    // la matriz dice 1047.98: error a reportar
+});
+
+test('cronograma igual al del contrato (primera cuota, fechas, saldo final cero)', async () => {
+  const r = (await db.query("select * from cronograma_simulador(134800,60,0.17,0.0005,10,'2028-01-30')")).rows;
+  assert.equal(r.length, 60);
+  assert.deepEqual([r[0].amortizacion, r[0].interes, r[0].desgravamen, r[0].portes, r[0].cuota, r[0].saldo_final].map(Number),
+    [1488.76, 1775.26, 67.40, 10, 3341.42, 133311.24]);
+  assert.equal(Number(r[1].amortizacion), 1508.36);
+  const iso = d => d.toISOString().slice(0, 10);
+  assert.deepEqual(r.slice(0, 3).map(x => iso(x.vencimiento)), ['2028-01-30', '2028-02-29', '2028-03-30']);
+  assert.equal(Number(r[59].saldo_final), 0);
+});
+
+test('vista calcula montos derivados como el Anexo I', async () => {
+  const s = (await as('editor', 'select * from matriz_socios where id=$1', [S1])).rows[0];
+  assert.deepEqual([s.precio_total, s.precio_final, s.monto_pendiente, s.monto_financiar, s.cuota_mensual].map(Number),
+    [176000, 168500, 167000, 134800, 3341.42]);
+  assert.equal(s.n_locales, 3);
+  // coeficiente automatico por area (reglamento): 9 m2 -> 0.098%
+  assert.deepEqual(s.locales.map(l => [l.codigo, Number(l.area), Number(l.coeficiente)]),
+    [['A-811', 9, 0.00098], ['A-813', 9, 0.00098], ['A-865', 9, 0.00098]]);
+  const s2 = (await as('editor', 'select locales from matriz_socios where id=$1', [S2])).rows[0];
+  assert.equal(Number(s2.locales[0].coeficiente), 0.001); // C-1027 de 10 m2 -> 0.100%
+});
+
+test('coeficientes: solo el editor los cambia, y no se aceptan valores absurdos', async () => {
+  assert.equal((await as('asesor', 'select * from coeficientes_area')).rows.length, 0);
+  assert.equal((await as('admin2', 'update coeficientes_area set coeficiente=0.5 where area=9')).affectedRows, 0);
+  await rejects(as('editor', 'update coeficientes_area set coeficiente=0.0098 where area=9'), /check/);
+});
+
+test('lectura: solo el superadmin con 2FA (el admin de Puestos no entra)', async () => {
+  assert.equal((await as('editor', 'select * from socios')).rows.length, 2);
+  assert.equal((await as('editor', 'select * from socios', [], false)).rows.length, 0);
+  assert.equal((await as('admin2', 'select * from socios')).rows.length, 0);
+  assert.equal((await as('asesor', 'select * from socios')).rows.length, 0);
+  assert.equal((await as('asesor', 'select * from matriz_socios')).rows.length, 0);
+  assert.equal((await as('asesor', 'select * from matriz_parametros')).rows.length, 0);
+});
+
+test('escritura: solo el editor unico con 2FA', async () => {
+  await as('editor', "update socios set telefono='999888777' where id=$1", [S2]);
+  const t = (await db.query('select telefono,version from socios where id=$1', [S2])).rows[0];
+  assert.equal(t.telefono, '999888777');
+  assert.equal(t.version, 2);
+  // otro admin o el editor sin 2FA: la fila no es visible para UPDATE -> 0 filas afectadas
+  assert.equal((await as('admin2', "update socios set telefono='1' where id=$1", [S2])).affectedRows, 0);
+  assert.equal((await as('editor', "update socios set telefono='1' where id=$1", [S2], false)).affectedRows, 0);
+  await rejects(as('admin2', "insert into socios(n_orden,nombre) values (999,'INTRUSO X')"), /row-level security/);
+  assert.equal((await as('asesor', 'delete from socio_locales')).affectedRows, 0);
+  assert.equal((await db.query('select count(*)::int c from socio_locales')).rows[0].c, 4);
+});
+
+test('solo puede haber un superadmin; el acceso no se asigna desde la app', async () => {
+  await rejects(db.query("update perfiles set acceso_gestion='superadmin' where id=$1", [U.admin2]), /perfiles_un_solo_superadmin/);
+  await rejects(db.query("update perfiles set acceso_gestion='jefe' where id=$1", [U.admin2]), /check/);
+  // ni el admin de Puestos ni el superadmin pueden darse acceso desde la app
+  await rejects(as('admin2', "update perfiles set acceso_gestion='comercial' where id=$1", [U.admin2]), /permission denied/);
+  await rejects(as('editor', "update perfiles set acceso_gestion='comercial' where id=$1", [U.admin2]), /permission denied/);
+});
+
+test('un puesto no puede estar en dos socios ni no existir en el inventario', async () => {
+  await rejects(db.query(`insert into socio_locales(socio_id,orden,puesto_codigo) values ('${S2}',2,'A-811')`), /socio_locales_puesto_unico/);
+  await rejects(db.query(`insert into socio_locales(socio_id,orden,puesto_codigo) values ('${S2}',2,'Z-999')`), /foreign key/);
+});
+
+test('reasignar locales: atomico, controla version, impide robar puestos ajenos', async () => {
+  const v = (await db.query('select version from socios where id=$1', [S2])).rows[0].version;
+  await rejects(as('editor', 'select matriz_asignar_locales($1,$2,$3::jsonb)', [S2, v,
+    JSON.stringify([{ codigo: 'A-811', precio: 1 }])]), /ya pertenece a otro socio/);
+  await rejects(as('admin2', 'select matriz_asignar_locales($1,$2,$3::jsonb)', [S2, v,
+    JSON.stringify([{ codigo: 'C-1028' }])]), /Solo el editor/);
+  await rejects(as('editor', 'select matriz_asignar_locales($1,$2,$3::jsonb)', [S2, v - 1,
+    JSON.stringify([{ codigo: 'C-1028' }])]), /modificado por otra sesión/);
+  const nv = (await as('editor', 'select matriz_asignar_locales($1,$2,$3::jsonb) v', [S2, v,
+    JSON.stringify([{ codigo: 'c-1028', precio: 30000 }, { codigo: 'C-1027', precio: 5000 }])])).rows[0].v;
+  assert.equal(nv, v + 1);
+  const l = (await db.query('select orden,puesto_codigo,precio from socio_locales where socio_id=$1 order by orden', [S2])).rows;
+  assert.deepEqual(l.map(x => [x.orden, x.puesto_codigo, Number(x.precio)]), [[1, 'C-1028', 30000], [2, 'C-1027', 5000]]);
+});
+
+test('auditoria registra quien cambio que, y nadie la puede editar', async () => {
+  const a = (await db.query("select actor_id,accion,antes->>'telefono' antes,despues->>'telefono' despues from matriz_auditoria where tabla='socios' and accion='update' order by id limit 1")).rows[0];
+  assert.equal(a.actor_id, U.editor);
+  assert.equal(a.despues, '999888777');
+  await rejects(as('editor', 'delete from matriz_auditoria'), /permission denied/);
+  assert.ok((await as('editor', 'select count(*)::int c from matriz_auditoria')).rows[0].c > 0);
+  assert.equal((await as('editor', 'select count(*)::int c from matriz_auditoria', [], false)).rows[0].c, 0);
+});
+
+// ------------------------------------------------------------------ documentos
+test('documentos: el comercial busca con DNI enmascarado; el lector no entra', async () => {
+  const r = (await as('asesor', "select * from documentos_buscar('')", [], false)).rows;
+  assert.equal(r.length, 2);
+  assert.equal(r[0].dni, '••••0001');
+  assert.equal(r[0].nombre, 'SOCIO DE PRUEBA UNO');
+  assert.deepEqual(r[0].locales, ['A-811', 'A-813', 'A-865']);
+  assert.equal((await as('asesor', "select * from documentos_buscar('40000002')")).rows[0].n_orden, 136); // DNI completo
+  assert.equal((await as('asesor', "select * from documentos_buscar('a-813')")).rows[0].n_orden, 135);  // por puesto
+  await rejects(as('lector', "select * from documentos_buscar('')"), /Sin permiso/);
+});
+
+test('documentos: consulta y emision quedan registradas; Word solo admin', async () => {
+  const d = (await as('asesor', 'select documento_datos($1) d', [S1], false)).rows[0].d;
+  assert.equal(d.socio.dni, '40000001');
+  assert.equal(Number(d.socio.monto_financiar), 134800);
+  assert.equal(d.parametros.vendedor_ruc, '20000000001');
+  await as('asesor', "select documento_registrar($1, array['contrato','anexo-i'], 'pdf', '2026-12-23')", [S1]);
+  await rejects(as('asesor', "select documento_registrar($1, array['contrato'], 'word', null)", [S1]), /solo lo descarga el superadministrador/);
+  await rejects(as('asesor', "select documento_registrar($1, array['otro'], 'pdf', null)", [S1]), /check/);
+  await rejects(as('asesor', "select documento_registrar($1, array[]::text[], 'pdf', null)", [S1]), /check/);
+  await rejects(as('lector', 'select documento_datos($1)', [S1]), /Sin permiso/);
+  await rejects(as('admin2', 'select documento_datos($1)', [S1]), /Sin permiso/);           // admin de Puestos
+  await rejects(as('editor', "select documento_registrar($1, array['reglamento'], 'word', null)", [S1], false), /solo lo descarga/); // sin 2FA
+  await as('editor', "select documento_registrar($1, array['reglamento'], 'word', null)", [S1]);
+  const log = (await as('editor', 'select actor_id, documentos, formato from documentos_emitidos order by id')).rows;
+  assert.deepEqual(log.map(x => [x.actor_id, x.documentos, x.formato]),
+    [[U.asesor, [], 'consulta'], [U.asesor, ['contrato', 'anexo-i'], 'pdf'], [U.editor, ['reglamento'], 'word']]);
+  assert.equal((await as('asesor', 'select * from documentos_emitidos')).rows.length, 0);
+});
+
+// ------------------------------------------------------------------ firmas
+const S2_ = '50000000-0000-4000-8000-000000000002';
+const subir = (user, ruta) => as(user, "insert into storage.objects(bucket_id,name) values ('firmas',$1)", [ruta], false);
+const bandeja = async (user = 'asesor') => (await as(user, 'select * from firmas_bandeja()', [], false)).rows;
+const fila = async id => (await bandeja()).find(r => r.id === id);
+
+test('firmas: el comercial avanza el proceso, con control de concurrencia', async () => {
+  const b = await bandeja();
+  assert.equal(b.length, 2);
+  const f = b.find(r => r.id === S2_);
+  assert.equal(f.anexo_enviado, false);
+  const t1 = (await as('asesor', `select firma_actualizar($1, '{"anexo_enviado":true}', $2) t`, [S2_, f.actualizado_en], false)).rows[0].t;
+  await rejects(as('asesor', `select firma_actualizar($1, '{"programado":true}', null)`, [S2_], false), /Otra persona/);
+  await as('asesor', `select firma_actualizar($1, '{"programado":true,"cita_contrato":"2026-12-23T15:00:00-05:00","cita_nota":" Trae DNI "}', $2)`, [S2_, t1], false);
+  const g = await fila(S2_);
+  assert.equal(g.programado, true);
+  assert.equal(g.cita_nota, 'Trae DNI');
+  assert.equal(g.actualizado_por, 'asesor');
+  await rejects(as('asesor', `select firma_actualizar($1, '{"nombre":"X"}', $2)`, [S2_, g.actualizado_en], false), /Campo no permitido/);
+  await rejects(as('asesor', `select firma_actualizar($1, '{"programado":false}', $2)`, [S2_, g.actualizado_en], false), /Solo el superadministrador/);
+  await rejects(as('lector', 'select * from firmas_bandeja()'), /Sin permiso/);
+  await rejects(as('admin2', 'select * from firmas_bandeja()'), /Sin permiso/);
+  // el comercial sigue sin poder escribir la tabla directamente
+  await as('asesor', "update socio_firmas set contrato_firmado = true where socio_id = $1", [S2_], false);
+  assert.equal((await fila(S2_)).contrato_firmado, false);
+});
+
+test('firmas: marcar firmado exige escaneo; subir el escaneo marca el paso; anular lo revierte', async () => {
+  const f = await fila(S2_);
+  await rejects(as('asesor', `select firma_actualizar($1, '{"contrato_firmado":true}', $2)`, [S2_, f.actualizado_en], false), /Primero sube el escaneo/);
+  // registrar sin haber subido el archivo
+  await rejects(as('asesor', "select firma_registrar_escaneo($1,'contrato',$2,'c.pdf',100)", [S2_, `${S2_}/no-existe.pdf`], false), /no se subió/);
+  // ruta de otro socio
+  await rejects(as('asesor', "select firma_registrar_escaneo($1,'contrato',$2,'c.pdf',100)", [S2_, `${S1}/x.pdf`], false), /Ruta de archivo inválida/);
+  // storage: solo en la carpeta de un socio existente
+  await rejects(subir('asesor', 'cualquier/cosa.pdf'), /row-level security/);
+  await rejects(subir('lector', `${S2_}/x.pdf`), /row-level security/);
+  await subir('asesor', `${S2_}/contrato-1.pdf`);
+  const id = (await as('asesor', "select firma_registrar_escaneo($1,'contrato',$2,'Contrato firmado.pdf',2048) id", [S2_, `${S2_}/contrato-1.pdf`], false)).rows[0].id;
+  let g = await fila(S2_);
+  assert.equal(g.contrato_firmado, true);
+  assert.equal(g.escaneos.length, 1);
+  assert.equal(g.escaneos[0].subido_por, 'asesor');
+  await rejects(as('asesor', "select firma_anular_escaneo($1,'archivo equivocado')", [id], false), /Solo el superadministrador/);
+  await rejects(as('editor', "select firma_anular_escaneo($1,'archivo equivocado')", [id], false), /Solo el superadministrador/); // sin 2FA
+  await rejects(as('editor', "select firma_anular_escaneo($1,'x')", [id]), /check/);
+  await as('editor', "select firma_anular_escaneo($1,'archivo equivocado')", [id]);
+  g = await fila(S2_);
+  assert.equal(g.contrato_firmado, false);
+  assert.equal(g.escaneos[0].anulado, true);
+  const aud = (await as('editor', "select count(*)::int n from matriz_auditoria where tabla = 'firma_escaneos'")).rows[0].n;
+  assert.equal(aud, 2);
+});

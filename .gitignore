@@ -23,3 +23,9 @@ playwright-report/
 /tabla de mercado 03_11.pdf
 /docs/mercado/pagina-*.png
 /plano_naranjal_puestos.zip
+
+# Matriz de socios y documentos legales: DNI, domicilios, telefonos (repo PUBLICO).
+/ANEXO I SOCIO*.xlsx
+/SIMULADOR*.xlsx
+/*.docx
+/supabase/privado/

@@ -1,0 +1,244 @@
+---
+// Matriz de socios: fuente unica de contratos, anexos y constancias.
+// Acceso: perfiles.acceso_gestion = superadmin + 2FA (TOTP). Independiente del panel de Puestos.
+// La seguridad real esta en la base (RLS con aal2); esta pagina solo la refleja.
+import '../../styles/admin.css';
+---
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#EE7326" />
+  <meta name="robots" content="noindex" />
+  <link rel="icon" type="image/png" href="/brand/favicon-32.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Oswald:wght@600&display=swap" rel="stylesheet" />
+  <title>Matriz de socios · PROMASA</title>
+</head>
+<body>
+  <!-- LOGIN -->
+  <div id="login" class="login" hidden>
+    <form id="login-form" class="card">
+      <div class="brand" style="margin-bottom:14px">PROMASA <small>Matriz de socios</small></div>
+      <h1>Ingreso a Gestión</h1>
+      <p>La matriz contiene datos personales de los socios. Se requiere contraseña y código de verificación (2FA).</p>
+      <p id="login-err" class="err" hidden></p>
+      <label>Correo<input id="email" type="email" autocomplete="username" required /></label>
+      <label>Contraseña<input id="password" type="password" autocomplete="current-password" required /></label>
+      <button class="btn primary" type="submit" style="width:100%;margin-top:4px">Continuar</button>
+    </form>
+  </div>
+
+  <!-- 2FA: verificar código -->
+  <div id="mfa" class="login" hidden>
+    <form id="mfa-form" class="card">
+      <div class="brand" style="margin-bottom:14px">PROMASA <small>Verificación en dos pasos</small></div>
+      <h1>Código de verificación</h1>
+      <p>Abre Google Authenticator (o tu app de autenticación) y escribe el código de 6 dígitos de <b>PROMASA</b>.</p>
+      <p id="mfa-err" class="err" hidden></p>
+      <label>Código<input id="mfa-code" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required /></label>
+      <button class="btn primary" type="submit" style="width:100%;margin-top:4px">Verificar</button>
+      <button class="btn ghost" type="button" data-logout style="width:100%;margin-top:8px;justify-content:center">Salir</button>
+    </form>
+  </div>
+
+  <!-- 2FA: activar por primera vez -->
+  <div id="enroll" class="login" hidden>
+    <form id="enroll-form" class="card">
+      <div class="brand" style="margin-bottom:14px">PROMASA <small>Activar verificación en dos pasos</small></div>
+      <h1>Activa el 2FA</h1>
+      <p>Es obligatorio para entrar a la matriz. Escanea este código con Google Authenticator y escribe el código que aparece.</p>
+      <div class="qr"><img id="enroll-qr" alt="Código QR para la app de autenticación" /></div>
+      <p class="secret">¿No puedes escanear? Ingresa esta clave a mano:<br /><b id="enroll-secret"></b></p>
+      <p id="enroll-err" class="err" hidden></p>
+      <label>Código de 6 dígitos<input id="enroll-code" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required /></label>
+      <button class="btn primary" type="submit" style="width:100%;margin-top:4px">Activar y entrar</button>
+      <button class="btn ghost" type="button" data-logout style="width:100%;margin-top:8px;justify-content:center">Salir</button>
+    </form>
+  </div>
+
+  <!-- PANEL -->
+  <div id="dash" class="wrap" hidden>
+    <header class="top">
+      <div class="brand">PROMASA <small>Matriz de socios · Gestión</small></div>
+      <nav class="nav"><a href="/gestion/matriz" class="on">Matriz</a><a href="/gestion/documentos">Documentos</a><a href="/gestion/firmas">Firmas</a></nav>
+      <div class="account">
+        <span id="who" class="badge-admin">—</span>
+        <span class="badge-2fa" id="badge-2fa" hidden>🔒 2FA</span>
+        <button id="btn-params" class="btn sm">Parámetros</button>
+        <button data-logout class="btn sm">Salir</button>
+      </div>
+    </header>
+
+    <p id="demo-banner" class="demo-banner" hidden><b>MODO DEMOSTRACIÓN.</b> Datos ficticios y en memoria: nada se guarda y no hay conexión a la base. Sirve para revisar cómo queda la matriz antes de aplicar la migración en Supabase.</p>
+    <p id="load-err" class="err" hidden style="margin:0 0 12px"></p>
+
+    <div class="stats">
+      <div class="stat"><b id="s-total">—</b><span>Socios</span></div>
+      <div class="stat tA"><b id="s-a">—</b><span>Tipo A</span></div>
+      <div class="stat tB"><b id="s-b">—</b><span>Tipo B</span></div>
+      <div class="stat tC"><b id="s-c">—</b><span>Tipo C</span></div>
+      <div class="stat ok"><b id="s-anexo">—</b><span>Anexo I firmado</span></div>
+      <div class="stat ok"><b id="s-contrato">—</b><span>Contrato firmado</span></div>
+      <div class="stat warn"><b id="s-pend">—</b><span>Con pendientes</span></div>
+    </div>
+
+    <div class="toolbar" style="margin-top:14px">
+      <span class="search"><input id="q" type="search" placeholder="Buscar nombre, DNI, N° o puesto…" /></span>
+      <div class="seg" id="tipo-seg">
+        <button data-t="" class="on">Todos</button><button data-t="A">A</button><button data-t="B">B</button><button data-t="C">C</button>
+      </div>
+      <select id="etapa"><option value="">Todas las etapas</option></select>
+      <label class="check"><input type="checkbox" id="solo-pend" /> Solo con pendientes</label>
+      <span class="count" id="count"></span>
+      <button class="btn sm" id="btn-export">Exportar Excel ↓</button>
+      <button class="btn sm primary" id="btn-nuevo">+ Nuevo socio</button>
+    </div>
+
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th class="num">N°</th><th>Tipo</th><th>Socio</th><th>Locales</th><th class="num">Precio final</th><th class="num">Cuotas</th><th>Proceso de firma</th><th>Datos</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div id="empty" class="empty" hidden>Sin resultados.</div>
+    </div>
+  </div>
+
+  <!-- FICHA DEL SOCIO -->
+  <div id="ficha" class="drawer-bg" hidden>
+    <form id="ficha-form" class="drawer" novalidate>
+      <div class="drawer-head">
+        <div><h2 id="f-titulo">Socio</h2><p id="f-sub"></p></div>
+        <button type="button" class="btn sm" data-cerrar>Cerrar ✕</button>
+      </div>
+      <div class="drawer-body">
+        <div id="f-alertas" class="alert-list" hidden></div>
+
+        <section class="sec">
+          <h3>Datos personales</h3>
+          <div class="grid">
+            <label class="f">N° de orden<input name="n_orden" type="number" min="1" required /></label>
+            <label class="f">Tipo de socio<select name="tipo_socio"><option value="">— Sin tipo —</option><option>A</option><option>B</option><option>C</option></select></label>
+            <label class="f">Tipo de comprador<select name="tipo_comprador"><option>COMERCIANTE</option><option>INVERSOR</option></select></label>
+            <label class="f w2">Nombres y apellidos<input name="nombre" required maxlength="200" /></label>
+            <label class="f">DNI / CE<input name="dni" maxlength="12" /></label>
+            <label class="f inline"><input name="copia_dni" type="checkbox" /> Tiene copia de DNI</label>
+            <label class="f">Fecha de nacimiento<input name="fecha_nacimiento" type="date" /></label>
+            <label class="f">Caducidad del DNI<input name="dni_caducidad" type="date" /></label>
+            <label class="f inline"><input name="dni_no_caduca" type="checkbox" /> DNI no caduca</label>
+            <label class="f">Teléfono<input name="telefono" maxlength="20" inputmode="tel" /></label>
+            <label class="f">Correo<input name="email" type="email" maxlength="120" /></label>
+            <label class="f w2">Dirección<input name="direccion" maxlength="200" /></label>
+            <label class="f">Distrito<input name="distrito" maxlength="80" /></label>
+            <label class="f">Ciudad<input name="ciudad" maxlength="80" /></label>
+            <label class="f">Rubro comercial<input name="rubro" maxlength="120" /></label>
+            <label class="f">Mercado de procedencia<input name="mercado_actual" maxlength="120" /></label>
+            <label class="f">Estado civil<select name="estado_civil"><option value="">—</option></select></label>
+          </div>
+          <div id="f-conyuge" class="grid" style="margin-top:12px;padding-top:12px;border-top:1px dashed var(--line)" hidden>
+            <label class="f w2">Nombre del cónyuge (firma el contrato)<input name="conyuge_nombre" maxlength="200" /></label>
+            <label class="f">DNI del cónyuge<input name="conyuge_dni" maxlength="12" /></label>
+          </div>
+        </section>
+
+        <section class="sec">
+          <h3>Locales <span class="hint">· área y coeficiente salen del puesto en la app (reglamento)</span></h3>
+          <table class="loc-table">
+            <thead><tr><th>Puesto</th><th>Rubro</th><th class="num">m²</th><th class="num">Coef.</th><th>Ubicación</th><th class="num">Precio IGV inc. ($)</th><th></th></tr></thead>
+            <tbody id="f-locales"></tbody>
+          </table>
+          <datalist id="dl-puestos"></datalist>
+          <button type="button" class="btn sm" id="f-add-local" style="margin-top:8px">+ Agregar local</button>
+        </section>
+
+        <section class="sec">
+          <h3>Condiciones de pago <span class="hint">· cuotas con la fórmula del simulador</span></h3>
+          <div class="grid">
+            <label class="f">Aporte / separación ($)<input name="aporte" type="number" min="0" step="0.01" /></label>
+            <label class="f">Descuento ($)<input name="descuento" type="number" min="0" step="0.01" /></label>
+            <label class="f">Pago anticipado ($)<input name="pago_anticipado" type="number" min="0" step="0.01" /></label>
+            <label class="f">10% a la firma del contrato ($)<input name="contrato_10" type="number" min="0" step="0.01" /></label>
+            <label class="f">10% en máx. 3 meses ($)<input name="pago_3_meses" type="number" min="0" step="0.01" /></label>
+            <label class="f">Fecha límite del 10%<input name="fecha_pago_3_meses" type="date" /></label>
+            <label class="f">N° de cuotas<select name="n_cuotas"><option value="">—</option><option>12</option><option>24</option><option>36</option><option>48</option><option>60</option><option>72</option></select></label>
+            <label class="f">Inicio de cuotas<input name="inicio_cuotas" type="date" /></label>
+            <label class="f">Fecha de separación<input name="separacion_fecha" type="date" /></label>
+          </div>
+          <div class="fin" id="f-fin"></div>
+          <button type="button" class="btn sm" id="f-ver-crono" style="margin-top:10px">Ver cronograma de cuotas</button>
+          <div class="crono" id="f-crono" hidden></div>
+        </section>
+
+        <section class="sec">
+          <h3>Proceso de firma</h3>
+          <div class="flow">
+            <label><input type="checkbox" name="anexo_enviado" /> Anexo I enviado</label>
+            <label><input type="checkbox" name="anexo_firmado" /> Anexo I firmado</label>
+            <label><input type="checkbox" name="programado" /> Cita programada</label>
+            <label><input type="checkbox" name="contrato_firmado" /> Contrato firmado</label>
+          </div>
+          <div class="grid">
+            <label class="f">Cita para firmar (fecha y hora)<input name="cita_contrato" type="datetime-local" /></label>
+            <label class="f w2">Nota de la cita<input name="cita_nota" maxlength="200" placeholder="Ej.: fines de enero (viajará)" /></label>
+            <label class="f">Letras de cambio<input name="letras_pendientes" maxlength="120" placeholder="Ej.: 60 LETRAS" /></label>
+          </div>
+        </section>
+
+        <section class="sec">
+          <h3>Observaciones</h3>
+          <label class="f"><textarea name="observaciones" maxlength="2000"></textarea></label>
+        </section>
+
+        <section class="sec" id="f-hist-sec">
+          <h3>Historial de cambios <span class="hint">· no se puede editar ni borrar</span></h3>
+          <ul class="hist" id="f-hist"><li>—</li></ul>
+        </section>
+      </div>
+      <div class="drawer-foot">
+        <span class="msg" id="f-msg"></span>
+        <button type="button" class="btn" data-cerrar>Cancelar</button>
+        <button type="submit" class="btn primary" id="f-guardar">Guardar cambios</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- PARÁMETROS -->
+  <div id="params" class="modal-bg" hidden>
+    <form id="params-form" class="modal wide" style="max-height:92dvh;overflow-y:auto">
+      <h2>Parámetros de la matriz</h2>
+      <p class="sub">Se usan en todos los documentos y en el cálculo de cuotas. Solo el superadministrador puede cambiarlos.</p>
+      <p id="params-err" class="err" hidden></p>
+      <div class="grid">
+        <label class="f">TEA (%)<input name="tea" type="number" step="0.01" min="0" max="99" /></label>
+        <label class="f">Desgravamen mensual (%)<input name="desgravamen_mensual" type="number" step="0.001" min="0" max="9" /></label>
+        <label class="f">Portes mensuales ($)<input name="portes_mensual" type="number" step="0.01" min="0" /></label>
+        <label class="f">Banco<input name="banco" /></label>
+        <label class="f w2">Titular de la cuenta<input name="titular_cuenta" /></label>
+        <label class="f">Cuenta dólares<input name="cuenta_dolares" /></label>
+        <label class="f">CCI dólares<input name="cci_dolares" /></label>
+        <label class="f">Cuenta soles<input name="cuenta_soles" /></label>
+        <label class="f">CCI soles<input name="cci_soles" /></label>
+        <label class="f w2">Razón social (EL VENDEDOR)<input name="vendedor_razon_social" /></label>
+        <label class="f">RUC<input name="vendedor_ruc" /></label>
+        <label class="f">Partida (poderes)<input name="vendedor_partida" /></label>
+        <label class="f w2">Domicilio del vendedor<input name="vendedor_domicilio" /></label>
+        <label class="f w2">Firmante 1<input name="firmante1_nombre" /></label>
+        <label class="f">DNI firmante 1<input name="firmante1_dni" /></label>
+        <label class="f">Cargo firmante 1<input name="firmante1_cargo" /></label>
+        <label class="f w2">Firmante 2<input name="firmante2_nombre" /></label>
+        <label class="f">DNI firmante 2<input name="firmante2_dni" /></label>
+        <label class="f">Cargo firmante 2<input name="firmante2_cargo" /></label>
+      </div>
+      <h3 style="font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);margin:18px 0 8px">Coeficiente de participación por área (reglamento)</h3>
+      <div class="grid" id="params-coefs"></div>
+      <div class="foot"><button type="button" class="btn" id="params-cancel">Cerrar</button><button type="submit" class="btn primary" id="params-save">Guardar parámetros</button></div>
+    </form>
+  </div>
+
+  <script>
+    import '../../lib/matriz/app';
+  </script>
+</body>
+</html>
