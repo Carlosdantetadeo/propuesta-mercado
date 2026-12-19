@@ -143,16 +143,26 @@ async function verImprimir() {
   const generados = await generar(docs);
   await repo.registrar(a.socio.id, docs, 'pdf', $<HTMLInputElement>('fecha-firma').value || hoy());
   show('preview'); show('prev-load');
+  $('prev-load').textContent = 'Preparando documentos…';
+  $<HTMLButtonElement>('prev-print').disabled = true;
   document.body.style.overflow = 'hidden';
   const cont = $('prev-frames'); cont.innerHTML = '';
   $('prev-tabs').innerHTML = generados.map((g, i) => `<button data-tab="${i}" class="${i ? '' : 'on'}">${g.doc.nombre}</button>`).join('');
-  const frames = generados.map((_, i) => {
+  // se dibujan visibles (la paginacion necesita medir) y luego se ocultan las pestanas no activas
+  const frames = generados.map((g) => {
     const f = document.createElement('iframe');
-    f.title = generados[i].doc.nombre; f.hidden = i > 0;
+    f.title = g.doc.nombre;
     cont.appendChild(f); return f;
   });
-  for (let i = 0; i < generados.length; i++) await vistaPrevia(generados[i].blob, frames[i]);
+  const tabs = [...$('prev-tabs').querySelectorAll('button')];
+  for (let i = 0; i < generados.length; i++) {
+    $('prev-load').textContent = `Armando las hojas de ${generados[i].doc.nombre}…`;
+    const n = await vistaPrevia(generados[i].blob, frames[i]);
+    tabs[i].innerHTML = `${generados[i].doc.nombre} <small>${n} pág.</small>`;
+  }
+  frames.forEach((f, i) => { f.hidden = i > 0; });
   show('prev-load', false);
+  $<HTMLButtonElement>('prev-print').disabled = false;
 }
 
 function frameVisible() { return [...$('prev-frames').querySelectorAll('iframe')].find(f => !f.hidden); }

@@ -23,26 +23,353 @@ export function errorPlantilla(e: any): string {
   return e?.message || String(e);
 }
 
-/** Dibuja el .docx paginado dentro de un iframe (vista previa = lo que se imprime). */
-export async function vistaPrevia(docx: Blob, frame: HTMLIFrameElement) {
+const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+
+/** Por cada seccion del Word: true si empieza "continua" (sigue en la misma hoja). */
+async function seccionesContinuas(docx: Blob): Promise<boolean[]> {
+  const xml = new PizZip(await docx.arrayBuffer()).file('word/document.xml')!.asText();
+  const dom = new DOMParser().parseFromString(xml, 'application/xml');
+  return [...dom.getElementsByTagNameNS(W_NS, 'sectPr')]
+    .filter(s => s.parentElement?.localName !== 'sectPrChange')
+    .map(s => s.getElementsByTagNameNS(W_NS, 'type')[0]?.getAttributeNS(W_NS, 'val') === 'continuous');
+}
+
+const ALTO_A4 = (297 / 25.4) * 96; // px
+const AJUSTE_MAX = 1.45;
+
+/**
+ * docx-preview dibuja cada seccion del Word como una hoja y no pagina el texto. Estos Word
+ * (convertidos desde PDF) tienen una seccion por pagina y firmas en secciones "continuas" de
+ * 2 columnas. Aqui se arma la paginacion real en A4:
+ *  1. las secciones continuas se juntan con la hoja anterior (como hace Word);
+ *  2. una hoja que se pasa hasta un 45 % se ajusta a la hoja (Word la comprime igual); si se
+ *     pasa mas, el resto pasa a una hoja nueva (las tablas se parten por filas y repiten su
+ *     fila de titulos);
+ *  el encabezado (logo) se repite en cada hoja y el pie lleva "n | total".
+ */
+function paginar(d: Document, continuas: boolean[]) {
+  const wrap = d.querySelector('.docx-wrapper') as HTMLElement;
+  const hojas = () => [...wrap.querySelectorAll<HTMLElement>(':scope > section.docx')];
+  const contenido = (s: HTMLElement) => [...s.children].filter(e => e.tagName !== 'HEADER' && e.tagName !== 'FOOTER') as HTMLElement[];
+
+  // 0. saltos de columna marcados en el Word
+  const it = d.createTreeWalker(wrap, NodeFilter.SHOW_TEXT);
+  const marcas: Text[] = [];
+  while (it.nextNode()) if ((it.currentNode as Text).data.includes(MARCA_COLUMNA)) marcas.push(it.currentNode as Text);
+  for (const t of marcas) {
+    t.data = t.data.replace(MARCA_COLUMNA, '');
+    const p = t.parentElement?.closest('p');
+    if (p) p.style.breakBefore = 'column';
+  }
+
+  // 1. juntar secciones continuas
+  const secs = hojas();
+  if (secs.length === continuas.length) {
+    for (let i = secs.length - 1; i > 0; i--) {
+      if (!continuas[i]) continue;
+      const prev = secs[i - 1], pie = prev.querySelector(':scope > footer');
+      for (const el of contenido(secs[i])) prev.insertBefore(el, pie);
+      secs[i].remove();
+    }
+  }
+
+  // 2. encabezado (logo) en cada hoja. El logo esta "flotando" y sobresale del encabezado:
+  // se reserva su alto para que no se monte sobre el texto.
+  let cab: HTMLElement | null = null, cabAlto = 0;
+  // hoja que ya trae el logo como imagen al inicio del texto (p. ej. el Anexo II)
+  const logoPropio = (s: HTMLElement) => {
+    const ini = s.getBoundingClientRect().top;
+    return [...(contenido(s)[0]?.querySelectorAll('img') || [])].some(i => i.getBoundingClientRect().top - ini < 220);
+  };
+  for (const s of hojas()) {
+    let h = s.querySelector<HTMLElement>(':scope > header');
+    const vacio = h && !h.querySelector('img, svg') && !h.textContent?.trim();
+    if (h && !vacio) { cab = h; cabAlto = h.getBoundingClientRect().top - s.getBoundingClientRect().top; }
+    else if (cab && !logoPropio(s)) {
+      const c = cab.cloneNode(true) as HTMLElement;
+      if (h) h.replaceWith(c); else s.insertBefore(c, s.firstChild);
+      h = c;
+      // misma altura que en la hoja de origen, aunque esta seccion tenga otro margen superior
+      h.style.marginTop = `${cabAlto - parseFloat(getComputedStyle(s).paddingTop)}px`;
+    }
+    if (!h) continue;
+    const base = h.getBoundingClientRect().bottom;
+    const fondo = Math.max(base, ...[...h.querySelectorAll('img, svg')].map(e => e.getBoundingClientRect().bottom));
+    h.style.marginBottom = fondo > base ? `${Math.ceil(fondo - base + 6)}px` : '';
+  }
+
+  // 3. ajustar o partir hojas largas
+  const limite = (s: HTMLElement) => {
+    const cs = getComputedStyle(s);
+    return s.getBoundingClientRect().top + ALTO_A4 - parseFloat(cs.paddingBottom);
+  };
+  const desborde = (s: HTMLElement) => {
+    const cont = contenido(s);
+    const fin = Math.max(...cont.map(e => e.getBoundingClientRect().bottom));
+    const ini = cont[0]?.getBoundingClientRect().top ?? s.getBoundingClientRect().top;
+    return (fin - ini) / (limite(s) - ini);
+  };
+  const nuevaHoja = (s: HTMLElement) => {
+    const n = s.cloneNode(false) as HTMLElement;
+    const h = s.querySelector(':scope > header');
+    if (h) n.appendChild(h.cloneNode(true));
+    s.after(n);
+    return n;
+  };
+  for (let guard = 0, k = 0; k < hojas().length && guard < 400; guard++) {
+    const s = hojas()[k];
+    const r = desborde(s);
+    if (r <= 1.001) { k++; continue; }
+    // Una hoja que en Word cabe en una pagina (estos Word comprimen el ancho de letra, w:w, que el
+    // navegador no aplica) se ajusta a la hoja; solo se parten los bloques de varias paginas
+    // (Anexo I + cronograma), que se pasan mucho mas.
+    if (r <= AJUSTE_MAX) {
+      for (const a of contenido(s)) a.style.zoom = String((parseFloat(a.style.zoom || '1') / r) * 0.995);
+      k++; continue;
+    }
+    const tope = limite(s);
+    const destino = nuevaHoja(s);
+    let movido = false;
+    for (const art of contenido(s)) {
+      const rect = art.getBoundingClientRect();
+      if (rect.bottom <= tope) continue;
+      if (rect.top >= tope || art.tagName !== 'ARTICLE') { destino.appendChild(art); movido = true; continue; }
+      // el articulo cruza el limite: partirlo por bloques
+      const art2 = art.cloneNode(false) as HTMLElement;
+      destino.appendChild(art2);
+      for (const b of [...art.children] as HTMLElement[]) {
+        const rb = b.getBoundingClientRect();
+        if (rb.bottom <= tope) continue;
+        if (b.tagName === 'TABLE' && rb.top < tope) {
+          const filas = [...b.querySelectorAll<HTMLElement>(':scope > tbody > tr, :scope > tr')];
+          const corte = filas.findIndex(f => f.getBoundingClientRect().bottom > tope);
+          if (corte > 0) {
+            const t2 = b.cloneNode(false) as HTMLElement;
+            const cuerpo = document.createElement('tbody');
+            // repetir la fila de titulos solo en tablas tipo listado (cronograma), no en fichas de 2 columnas
+            const cab = corte > 1 && filas[0].children.length >= 4 ? filas[0].cloneNode(true) : null;
+            if (cab) cuerpo.appendChild(cab);
+            for (const f of filas.slice(corte)) cuerpo.appendChild(f);
+            t2.appendChild(cuerpo);
+            art2.appendChild(t2);
+            movido = true;
+            continue;
+          }
+        }
+        art2.appendChild(b);
+        movido = true;
+      }
+    }
+    if (!movido || !contenido(destino).length) { destino.remove(); k++; continue; }
+    k++;
+  }
+
+  // 4. numeracion "n | total" (los pies del Word quedaban solo en la primera hoja)
+  const todas = hojas();
+  todas.forEach((s, i) => {
+    s.querySelectorAll(':scope > footer').forEach(f => f.remove());
+    const pie = d.createElement('div');
+    pie.className = 'pie-pagina';
+    pie.textContent = `${i + 1} | ${todas.length}`;
+    s.appendChild(pie);
+  });
+  return todas.length;
+}
+
+// Fuentes: los Word usan Aptos (fuente de Office que los navegadores no traen) y Arial.
+// Respaldo con las mismas medidas: Calibri/Carlito para Aptos, Arimo para Arial (Google Fonts).
+const FUENTES_WEB = 'https://fonts.googleapis.com/css2?family=Carlito:ital,wght@0,400;0,700;1,400;1,700&family=Arimo:ital,wght@0,400;0,700;1,400;1,700&display=block';
+/** Agrega fuentes de respaldo a una lista font-family del Word (que trae una sola fuente). */
+function conRespaldo(lista: string): string {
+  if (/Carlito|Arimo|sans-serif|serif|monospace/.test(lista)) return lista;
+  const f = lista.replace(/["']/g, '').split(',')[0].trim().toLowerCase();
+  if (!f || f.startsWith('var(')) return lista;
+  if (f.startsWith('aptos') || f.startsWith('calibri')) return `${lista}, Calibri, Carlito, sans-serif`;
+  if (f.startsWith('arial') || f === 'helvetica') return `${lista}, Arimo, sans-serif`;
+  if (f.startsWith('times') || f === 'cambria') return `${lista}, "Times New Roman", serif`;
+  return `${lista}, sans-serif`;
+}
+
+function fuentesConRespaldo(d: Document) {
+  d.querySelectorAll('style').forEach(st => {
+    st.textContent = (st.textContent || '').replace(/font-family:\s*([^;}]+)/g, (_, l) => `font-family: ${conRespaldo(l.trim())}`);
+  });
+  d.querySelectorAll<HTMLElement>('[style*="font-family"]').forEach(e => { e.style.fontFamily = conRespaldo(e.style.fontFamily); });
+}
+
+const ESTILO_HOJAS = `
+  html,body{margin:0;background:#e9ece6}
+  .docx-wrapper{background:#e9ece6!important;padding:24px 0!important}
+  .docx-wrapper>section.docx{box-shadow:0 2px 14px #0b140f26!important;margin:0 auto 22px!important;position:relative;box-sizing:border-box!important;width:210mm!important;min-height:297mm!important}
+  article[style*="column-count"] :is(table,tr,p){break-inside:avoid}
+  .pie-pagina{position:absolute;right:20mm;bottom:10mm;font:9pt Arial,Helvetica,sans-serif;color:#444}
+  @media screen{.docx-wrapper{zoom:var(--ajuste,1)}}
+  @page{size:A4;margin:0}
+  @media print{
+    html,body,.docx-wrapper{background:#fff!important;padding:0!important}
+    .docx-wrapper>section.docx{box-shadow:none!important;margin:0!important;height:297mm!important;break-after:page;overflow:hidden}
+    .docx-wrapper>section.docx:last-child{break-after:auto}
+  }`;
+
+const NS = {
+  mc: 'http://schemas.openxmlformats.org/markup-compatibility/2006',
+  wps: 'http://schemas.microsoft.com/office/word/2010/wordprocessingShape',
+  wp: 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing',
+  a: 'http://schemas.openxmlformats.org/drawingml/2006/main',
+};
+
+/**
+ * Las firmas de los anexos y los titulos verdes del Anexo II son cuadros de texto flotantes,
+ * que el visor no dibuja. Cada cuadro pasa a ser una tabla sin bordes, en su lugar del texto,
+ * con su ancho, su sangria y su color de fondo.
+ */
+const MARCA_COLUMNA = '⁣COL⁣';
+
+function cuadrosEnLinea(xml: string): string {
+  const dom = new DOMParser().parseFromString(xml, 'application/xml');
+  if (dom.getElementsByTagName('parsererror').length) return xml;
+  const W = W_NS, el = (n: string) => dom.createElementNS(W, 'w:' + n);
+  const conAttr = (n: string, at: Record<string, string>) => { const e = el(n); for (const k in at) e.setAttributeNS(W, 'w:' + k, at[k]); return e; };
+  const alts = [...dom.getElementsByTagNameNS(NS.mc, 'AlternateContent')];
+  let cambios = 0;
+  for (const alt of alts) {
+    if (!alt.isConnected) continue;
+    const choice = alt.getElementsByTagNameNS(NS.mc, 'Choice')[0];
+    const caja = choice?.getElementsByTagNameNS(NS.wps, 'txbx')[0];
+    const contenido = caja?.getElementsByTagNameNS(W, 'txbxContent')[0];
+    if (!contenido) continue;
+    // solo cuadros de primer nivel (no uno dentro de otro)
+    let x: Node | null = alt.parentNode, anidado = false;
+    while (x) { if ((x as Element).localName === 'txbxContent') { anidado = true; break; } x = x.parentNode; }
+    if (anidado) continue;
+    const parrafo = (() => { let n: Node | null = alt.parentNode; while (n && (n as Element).localName !== 'p') n = n.parentNode; return n as Element | null; })();
+    if (!parrafo) continue;
+    const ancla = choice.getElementsByTagNameNS(NS.wp, 'anchor')[0] || choice.getElementsByTagNameNS(NS.wp, 'inline')[0];
+    const ext = ancla?.getElementsByTagNameNS(NS.wp, 'extent')[0];
+    const ancho = Math.max(1000, Math.round(+(ext?.getAttribute('cx') || 6000000) / 635));
+    let sangria = 0;
+    const ph = ancla?.getElementsByTagNameNS(NS.wp, 'positionH')[0];
+    if (ph?.getAttribute('relativeFrom') === 'column') {
+      sangria = Math.max(0, Math.round(+(ph.getElementsByTagNameNS(NS.wp, 'posOffset')[0]?.textContent || 0) / 635));
+    }
+    const spPr = choice.getElementsByTagNameNS(NS.wps, 'spPr')[0];
+    const relleno = spPr && [...spPr.children].find(c => c.localName === 'solidFill')?.getElementsByTagNameNS(NS.a, 'srgbClr')[0]?.getAttribute('val');
+
+    const tbl = el('tbl'), pr = el('tblPr');
+    pr.appendChild(conAttr('tblW', { w: String(ancho), type: 'dxa' }));
+    if (sangria) pr.appendChild(conAttr('tblInd', { w: String(sangria), type: 'dxa' }));
+    // borde del cuadro (a:ln), si tiene linea visible
+    const ln = spPr && [...spPr.children].find(c => c.localName === 'ln');
+    const conLinea = ln && ![...ln.children].some(c => c.localName === 'noFill') && [...ln.children].some(c => c.localName === 'solidFill');
+    const colorLinea = ln?.getElementsByTagNameNS(NS.a, 'srgbClr')[0]?.getAttribute('val') || '000000';
+    const bordes = el('tblBorders');
+    for (const b of ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'])
+      bordes.appendChild(conAttr(b, conLinea && !b.startsWith('inside') ? { val: 'single', sz: '6', space: '0', color: colorLinea } : { val: 'nil' }));
+    pr.appendChild(bordes);
+    pr.appendChild(conAttr('tblLayout', { type: 'fixed' }));
+    tbl.appendChild(pr);
+    const grid = el('tblGrid'); grid.appendChild(conAttr('gridCol', { w: String(ancho) })); tbl.appendChild(grid);
+    const tr = el('tr'), tc = el('tc'), tcPr = el('tcPr');
+    tcPr.appendChild(conAttr('tcW', { w: String(ancho), type: 'dxa' }));
+    if (relleno) tcPr.appendChild(conAttr('shd', { val: 'clear', color: 'auto', fill: relleno }));
+    tc.appendChild(tcPr);
+    for (const c of [...contenido.childNodes]) tc.appendChild(c);
+    if ((tc.lastElementChild as Element | null)?.localName !== 'p') tc.appendChild(el('p'));
+    tr.appendChild(tc); tbl.appendChild(tr);
+
+    // quitar el cuadro flotante (su run completo) y poner la tabla despues del parrafo
+    let run: Node | null = alt;
+    while (run && (run as Element).localName !== 'r') run = run.parentNode;
+    (run || alt).parentNode!.removeChild(run || alt);
+    parrafo.parentNode!.insertBefore(tbl, parrafo.nextSibling);
+    if ((parrafo.parentNode as Element).localName === 'tc' && parrafo.parentNode!.lastChild === tbl) parrafo.parentNode!.appendChild(el('p'));
+    cambios++;
+  }
+  // Saltos de columna (firmas a dos columnas): el visor no los respeta. El parrafo se parte en
+  // el salto y el segundo trozo lleva una marca para forzar el salto en la vista.
+  for (const br of [...dom.getElementsByTagNameNS(W, 'br')]) {
+    if (br.getAttributeNS(W, 'type') !== 'column' && br.getAttribute('w:type') !== 'column') continue;
+    const run = br.parentNode as Element, p = run?.parentNode as Element;
+    if (run?.localName !== 'r' || p?.localName !== 'p') continue;
+    const p2 = el('p');
+    const pPr = [...p.children].find(c => c.localName === 'pPr');
+    if (pPr) { const copia = pPr.cloneNode(true) as Element; [...copia.children].filter(c => c.localName === 'sectPr').forEach(c => c.remove()); p.insertBefore(copia, p.firstChild); p2.appendChild(pPr); }
+    const marca = el('r'), t = el('t'); t.textContent = MARCA_COLUMNA; marca.appendChild(t); p2.appendChild(marca);
+    // lo que sigue al salto dentro del mismo run
+    const resto = el('r'), rPr = [...run.children].find(c => c.localName === 'rPr');
+    if (rPr) resto.appendChild(rPr.cloneNode(true));
+    let n = br.nextSibling; while (n) { const sig = n.nextSibling; resto.appendChild(n); n = sig; }
+    if (resto.childNodes.length > (rPr ? 1 : 0)) p2.appendChild(resto);
+    br.remove();
+    let m = run.nextSibling; while (m) { const sig = m.nextSibling; p2.appendChild(m); m = sig; }
+    p.parentNode!.insertBefore(p2, p.nextSibling);
+    cambios++;
+  }
+
+  // Logos pegados en el cuerpo pero anclados en la franja del encabezado: el visor los pondria
+  // en medio del texto. El logo ya sale en el encabezado de cada hoja.
+  for (const anc of [...dom.getElementsByTagNameNS(NS.wp, 'anchor')]) {
+    const pv = anc.getElementsByTagNameNS(NS.wp, 'positionV')[0];
+    const off = +(pv?.getElementsByTagNameNS(NS.wp, 'posOffset')[0]?.textContent ?? NaN);
+    if (pv?.getAttribute('relativeFrom') !== 'page' || !(off < 914400 * 1.5)) continue;
+    if (!anc.getElementsByTagNameNS('http://schemas.openxmlformats.org/drawingml/2006/picture', 'pic').length) continue;
+    let run: Node | null = anc;
+    while (run && (run as Element).localName !== 'r') run = run.parentNode;
+    if (run?.parentNode) { run.parentNode.removeChild(run); cambios++; }
+  }
+  return cambios ? new XMLSerializer().serializeToString(dom) : xml;
+}
+
+/**
+ * Estos Word comprimen el ancho de letra (w:w = 75-90 %), algo que el navegador no sabe hacer:
+ * el texto ocupa mas y la hoja no alcanza. Esos tramos se pasan a Arial Narrow (82 % de ancho),
+ * que es lo que mas se le parece.
+ */
+async function letraComprimida(docx: Blob): Promise<Blob> {
+  const zip = new PizZip(await docx.arrayBuffer());
+  const xml = zip.file('word/document.xml')!.asText();
+  const nuevo = xml.replace(/<w:rPr>((?:(?!<\/w:rPr>).)*?)<w:w w:val="(\d+)"\/>/gs, (m, antes: string, val: string) => {
+    if (+val > 88) return m;
+    const fuente = '<w:rFonts w:ascii="Arial Narrow" w:hAnsi="Arial Narrow" w:cs="Arial Narrow"/>';
+    return '<w:rPr>' + (/<w:rFonts[^>]*\/>/.test(antes) ? antes.replace(/<w:rFonts[^>]*\/>/, fuente) : fuente + antes) + `<w:w w:val="${val}"/>`;
+  });
+  const final = cuadrosEnLinea(nuevo);
+  if (final === xml) return docx;
+  zip.file('word/document.xml', final);
+  return zip.generate({ type: 'blob', mimeType: MIME_DOCX }) as Blob;
+}
+
+/** Dibuja el .docx en A4, paginado como Word, dentro de un iframe (vista previa = lo que se imprime). */
+export async function vistaPrevia(docx: Blob, frame: HTMLIFrameElement): Promise<number> {
   const { renderAsync } = await import('docx-preview');
   const d = frame.contentDocument!;
   d.open();
-  d.write(`<!doctype html><html><head><meta charset="utf-8"><style>
-    html,body{margin:0;background:#e9ece6}
-    .docx-wrapper{background:#e9ece6!important;padding:24px 0!important}
-    .docx-wrapper>section.docx{box-shadow:0 2px 14px #0b140f26!important;margin:0 auto 22px!important}
-    @media print{
-      html,body,.docx-wrapper{background:#fff!important;padding:0!important}
-      .docx-wrapper>section.docx{box-shadow:none!important;margin:0!important;break-after:page}
-      .docx-wrapper>section.docx:last-child{break-after:auto}
-      @page{margin:0}
-    }</style></head><body></body></html>`);
+  d.write('<!doctype html><html><head><meta charset="utf-8"></head><body></body></html>');
   d.close();
-  await renderAsync(docx, d.body, d.head, {
+  await renderAsync(await letraComprimida(docx), d.body, d.head, {
     className: 'docx', inWrapper: true, ignoreWidth: false, ignoreHeight: false, breakPages: true,
     renderHeaders: true, renderFooters: true, renderFootnotes: true, experimental: true, useBase64URL: true,
   });
+  // despues de dibujar: docx-preview reemplaza el contenido del <head>
+  const estilo = d.createElement('style');
+  estilo.textContent = ESTILO_HOJAS;
+  d.head.appendChild(estilo);
+  const fuentes = d.createElement('link');
+  fuentes.rel = 'stylesheet'; fuentes.href = FUENTES_WEB;
+  d.head.appendChild(fuentes);
+  fuentesConRespaldo(d);
+  await new Promise(r => { fuentes.onload = fuentes.onerror = r; setTimeout(r, 4000); });
+  await d.fonts?.ready;
+  const n = paginar(d, await seccionesContinuas(docx));
+  // en pantallas angostas (celular) la hoja se achica para verse entera; al imprimir no aplica
+  const ajustar = () => {
+    const ancho = frame.clientWidth || d.documentElement.clientWidth;
+    const hoja = (210 / 25.4) * 96 + 24;
+    d.documentElement.style.setProperty('--ajuste', String(Math.min(1, ancho / hoja)));
+  };
+  ajustar();
+  frame.contentWindow?.addEventListener('resize', ajustar);
+  return n;
 }
 
 export function descargar(blob: Blob, nombre: string) {
