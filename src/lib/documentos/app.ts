@@ -1,7 +1,7 @@
 // Panel /gestion/documentos: buscar socio -> marcar documentos -> ver e imprimir (cada uno por separado).
 import { supabase } from '../supabase';
-import type { Parametros, Socio } from '../matriz/calculo';
-import { DOCUMENTOS, datosPlantilla, faltantes, type TipoDoc } from './datos';
+import { etiquetaTipo, type Parametros, type Socio } from '../matriz/calculo';
+import { DOCUMENTOS, datosPlantilla, faltantes, type Director, type TipoDoc } from './datos';
 import { descargar, errorPlantilla, llenarPlantilla, vistaPrevia } from './generar';
 import { DemoDocsRepo, SupabaseDocsRepo, type DocsRepo, type FilaSocio, type Perfil } from './repo';
 
@@ -16,6 +16,14 @@ let perfil: Perfil;
 let filas: FilaSocio[] = [];
 let actual: { fila: FilaSocio; socio: Socio; params: Parametros } | null = null;
 const elegidos = new Set<TipoDoc>();
+let directores: Awaited<ReturnType<DocsRepo['directores']>> = [];
+const CLAVE_DIRECTOR = 'docs-director';
+
+/** Director elegido, listo para la plantilla (null si falta o le falta el DNI/cargo). */
+function directorElegido(): Director | null {
+  const d = directores.find(x => x.id === $<HTMLSelectElement>('director').value);
+  return d && d.cargo && d.dni ? { id: d.id, nombre: d.nombre, dni: d.dni, cargo: d.cargo } : null;
+}
 
 // ------------------------------------------------------------------ arranque
 async function iniciar() {
@@ -41,10 +49,20 @@ async function entrar() {
   show('btn-plantillas', p.editor);
   show('btn-word', p.rol === 'admin');
   $<HTMLInputElement>('fecha-firma').value = hoy();
+  await cargarDirectores();
   await buscar('');
   // viene desde Firmas: /gestion/documentos?socio=<id>
   const pedido = new URLSearchParams(location.search).get('socio');
   if (pedido && filas.some(f => f.id === pedido)) await elegir(pedido);
+}
+
+async function cargarDirectores() {
+  try { directores = await repo.directores(); } catch (e) { directores = []; }
+  const recordado = localStorage.getItem(CLAVE_DIRECTOR) || '';
+  $('director').innerHTML = '<option value="">— Elige (socios N° 2 a 8) —</option>' + directores.map(d =>
+    `<option value="${d.id}" ${d.cargo && d.dni ? '' : 'disabled'}>N° ${d.n_orden} · ${esc(d.nombre)}${
+      !d.dni ? ' (falta DNI en la matriz)' : !d.cargo ? ' (falta estado civil en la matriz)' : ` · ${d.cargo}`}</option>`).join('');
+  if (directores.some(d => d.id === recordado && d.cargo && d.dni)) $<HTMLSelectElement>('director').value = recordado;
 }
 
 // ------------------------------------------------------------------ lista
@@ -91,7 +109,7 @@ async function elegir(id: string) {
 function pintarSocio() {
   if (!actual) return;
   const { socio: s, fila: f } = actual;
-  $('sel-sub').textContent = [`N° ${s.n_orden}`, `Socio ${s.tipo_socio || '—'}`, `DNI ${f.dni || '—'}`,
+  $('sel-sub').textContent = [`N° ${s.n_orden}`, etiquetaTipo(s.tipo_socio), `DNI ${f.dni || '—'}`,
     s.estado_civil, s.conyuge_nombre ? `Cónyuge: ${s.conyuge_nombre}` : ''].filter(Boolean).join(' · ');
   $('sel-locales').innerHTML = s.locales.map(l => `<span class="chip">${esc(l.codigo)}</span>`).join('') || '<span class="chip">Sin locales</span>';
   for (const d of [...elegidos]) if (faltantes(d, s, actual.params).length) elegidos.delete(d);
@@ -107,17 +125,21 @@ function pintarSocio() {
 }
 
 function actualizarBotones() {
-  const n = elegidos.size;
-  $<HTMLButtonElement>('btn-generar').disabled = !n;
-  $<HTMLButtonElement>('btn-word').disabled = !n;
-  $('docs-msg').textContent = n ? `${n} documento${n > 1 ? 's' : ''} seleccionado${n > 1 ? 's' : ''}` : 'Marca uno o más documentos';
+  const n = elegidos.size, dir = directorElegido();
+  $<HTMLButtonElement>('btn-generar').disabled = !n || !dir;
+  $<HTMLButtonElement>('btn-word').disabled = !n || !dir;
+  $('docs-msg').textContent = !n ? 'Marca uno o más documentos'
+    : !dir ? 'Elige el director que firma'
+    : `${n} documento${n > 1 ? 's' : ''} seleccionado${n > 1 ? 's' : ''} · firma ${dir.cargo.toLowerCase()} ${dir.nombre}`;
 }
 
 // ------------------------------------------------------------------ generar
 async function generar(docs: TipoDoc[]) {
   const a = actual!;
   const fecha = $<HTMLInputElement>('fecha-firma').value || hoy();
-  const datos = datosPlantilla(a.socio, a.params, fecha);
+  const dir = directorElegido();
+  if (!dir) throw new Error('Elige el director que firma (socios N° 2 a 8).');
+  const datos = datosPlantilla(a.socio, a.params, fecha, dir);
   const out: { doc: (typeof DOCUMENTOS)[number]; blob: Blob }[] = [];
   for (const id of docs) {
     const doc = DOCUMENTOS.find(d => d.id === id)!;
@@ -141,7 +163,7 @@ async function conEstado(btn: HTMLButtonElement, txt: string, fn: () => Promise<
 async function verImprimir() {
   const a = actual!, docs = DOCUMENTOS.map(d => d.id).filter(d => elegidos.has(d));
   const generados = await generar(docs);
-  await repo.registrar(a.socio.id, docs, 'pdf', $<HTMLInputElement>('fecha-firma').value || hoy());
+  await repo.registrar(a.socio.id, docs, 'pdf', $<HTMLInputElement>('fecha-firma').value || hoy(), directorElegido()!.id);
   show('preview'); show('prev-load');
   $('prev-load').textContent = 'Preparando documentos…';
   $<HTMLButtonElement>('prev-print').disabled = true;
@@ -174,7 +196,7 @@ function cerrarPreview() {
 async function descargarWord() {
   const a = actual!, docs = DOCUMENTOS.map(d => d.id).filter(d => elegidos.has(d));
   const generados = await generar(docs);
-  await repo.registrar(a.socio.id, docs, 'word', $<HTMLInputElement>('fecha-firma').value || hoy());
+  await repo.registrar(a.socio.id, docs, 'word', $<HTMLInputElement>('fecha-firma').value || hoy(), directorElegido()!.id);
   for (const g of generados) descargar(g.blob, nombreArchivo(g.doc.nombre, a.socio));
 }
 
@@ -200,7 +222,7 @@ async function subirPlantilla(input: HTMLInputElement) {
   try {
     // se valida antes de subir: debe llenarse sin errores con el socio elegido (o uno de prueba)
     const buf = await f.arrayBuffer();
-    if (actual) llenarPlantilla(buf, datosPlantilla(actual.socio, actual.params, hoy()));
+    if (actual) llenarPlantilla(buf, datosPlantilla(actual.socio, actual.params, hoy(), directorElegido()));
     await repo.subirPlantilla(input.dataset.archivo!, f);
     await abrirPlantillas();
   } catch (e) {
@@ -222,6 +244,10 @@ $('docs-cards').addEventListener('change', e => {
   const i = e.target as HTMLInputElement;
   const d = i.dataset.doc as TipoDoc;
   if (i.checked) elegidos.add(d); else elegidos.delete(d);
+  actualizarBotones();
+});
+$('director').addEventListener('change', () => {
+  localStorage.setItem(CLAVE_DIRECTOR, $<HTMLSelectElement>('director').value);
   actualizarBotones();
 });
 $('btn-generar').addEventListener('click', e => conEstado(e.currentTarget as HTMLButtonElement, 'Generando…', verImprimir));

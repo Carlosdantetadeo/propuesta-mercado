@@ -22,6 +22,24 @@ export function fechaLarga(iso: string) {
   return `${String(d).padStart(2, '0')} de ${cap(MESES[m - 1])} de ${y}`;
 }
 
+/** Suma meses a una fecha ISO; si el dia no existe en el mes destino, toma el ultimo (30/11 + 3 -> 28/02). */
+export function sumarMeses(iso: string, meses: number): string {
+  const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
+  const destino = new Date(Date.UTC(y, m - 1 + meses, 1));
+  const ultimo = new Date(Date.UTC(destino.getUTCFullYear(), destino.getUTCMonth() + 1, 0)).getUTCDate();
+  destino.setUTCDate(Math.min(d, ultimo));
+  return destino.toISOString().slice(0, 10);
+}
+
+/** Plazo maximo para completar el 20% (10% al firmar + 10% en hasta 3 meses). */
+export const MESES_PLAZO_20 = 3;
+export const fechaLimite20 = (fechaFirmaISO: string) => sumarMeses(fechaFirmaISO, MESES_PLAZO_20);
+
+/** Director que firma junto al Gerente General (lo elige el asesor; socios N° 2 a 8). */
+export interface Director { id: string; nombre: string; dni: string; cargo: 'Director' | 'Directora' }
+
+const titulo = (t: string) => t.toLowerCase().replace(/(^|[\s-])(\p{L})/gu, (_, a, b) => a + b.toUpperCase());
+
 // ------------------------------------------------------------------ numeros en letras
 const UNI = ['', 'UNO', 'DOS', 'TRES', 'CUATRO', 'CINCO', 'SEIS', 'SIETE', 'OCHO', 'NUEVE', 'DIEZ', 'ONCE', 'DOCE',
   'TRECE', 'CATORCE', 'QUINCE', 'DIECISÉIS', 'DIECISIETE', 'DIECIOCHO', 'DIECINUEVE', 'VEINTE', 'VEINTIUNO',
@@ -81,7 +99,7 @@ function enumerar(items: string[]) {
   return items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} Y ${items[items.length - 1]}`;
 }
 
-export function datosPlantilla(s: Socio, p: Parametros, fechaFirmaISO: string) {
+export function datosPlantilla(s: Socio, p: Parametros, fechaFirmaISO: string, director: Director | null = null) {
   const r = resumen(s, p);
   const crono = cronograma(r.monto_financiar, s.n_cuotas, p, s.inicio_cuotas);
   // Totales como el Excel del simulador: sobre valores SIN redondear, para que el total
@@ -111,7 +129,8 @@ export function datosPlantilla(s: Socio, p: Parametros, fechaFirmaISO: string) {
     })),
     precio_total: monto(r.precio_total), descuento: monto(s.descuento), precio_final: monto(r.precio_final),
     pago_anticipado: monto(s.pago_anticipado), monto_pendiente: monto(r.monto_pendiente), contrato_10: monto(s.contrato_10),
-    pago_3_meses: monto(s.pago_3_meses), fecha_pago_3_meses: fechaCorta(s.fecha_pago_3_meses),
+    // fecha limite del 20%: se calcula (firma + 3 meses), no se escribe a mano
+    pago_3_meses: monto(s.pago_3_meses), fecha_pago_3_meses: fechaCorta(fechaLimite20(fechaFirmaISO)),
     monto_financiar: monto(r.monto_financiar), n_cuotas: s.n_cuotas ?? '', inicio_cuotas: fechaCorta(s.inicio_cuotas),
     cuota_mensual: monto(r.cuota_mensual), total_cuotas: monto(r.total_cuotas), total_pagar: monto(r.total_cuotas),
     moneda: p.moneda, cuenta_dolares: p.cuenta_dolares, cci_dolares: p.cci_dolares, cuenta_soles: p.cuenta_soles,
@@ -123,6 +142,10 @@ export function datosPlantilla(s: Socio, p: Parametros, fechaFirmaISO: string) {
     })),
     t_amortizacion: monto(totales.amortizacion), t_interes: monto(totales.interes), t_desgravamen: monto(totales.desgravamen),
     t_portes: monto(totales.portes), t_cuota: monto(totales.cuota),
+    // director que firma (junto al Gerente General, que es fijo en la plantilla)
+    director_nombre: director?.nombre ?? '', director_nombre_titulo: director ? titulo(director.nombre) : '',
+    director_dni: director?.dni ?? '', director_cargo: director?.cargo ?? '',
+    director_trato: director ? (director.cargo === 'Directora' ? 'señora' : 'señor') : '',
     // fechas de firma
     dia_firma: String(d), mes_firma: MESES[m - 1], anio_firma: String(y), fecha_firma_larga: fechaLarga(fechaFirmaISO),
     // constancia de separacion

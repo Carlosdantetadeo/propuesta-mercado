@@ -48,6 +48,7 @@ before(async () => {
     grant usage on schema storage to authenticated; grant select, insert on storage.objects to authenticated;`);
   await db.exec(await readFile('supabase/migrations/202612180002_documentos.sql', 'utf8'));
   await db.exec(await readFile('supabase/migrations/202612180003_firmas.sql', 'utf8'));
+  await db.exec(await readFile('supabase/migrations/202612190001_matriz_ajustes.sql', 'utf8'));
   U.lector = '40000000-0000-4000-8000-000000000004';
   for (const [k, uid] of Object.entries(U)) {
     await db.query('insert into auth.users values($1)', [uid]);
@@ -250,4 +251,48 @@ test('firmas: marcar firmado exige escaneo; subir el escaneo marca el paso; anul
   assert.equal(g.escaneos[0].anulado, true);
   const aud = (await as('editor', "select count(*)::int n from matriz_auditoria where tabla = 'firma_escaneos'")).rows[0].n;
   assert.equal(aud, 2);
+});
+
+// ------------------------------------------------------------------ ajustes 2026-12-19
+const S3 = '50000000-0000-4000-8000-000000000003';
+const D2 = '50000000-0000-4000-8000-000000000012';
+
+test('compradores: 4a categoria; el correo ya no existe en la matriz', async () => {
+  await as('editor', `insert into socios(id,n_orden,tipo_socio,nombre,dni) values ('${S3}',200,'COMPRADOR','COMPRADOR DE PRUEBA','40000003')`);
+  assert.equal((await as('editor', 'select tipo_socio from matriz_socios where id=$1', [S3])).rows[0].tipo_socio, 'COMPRADOR');
+  await rejects(as('editor', "insert into socios(n_orden,tipo_socio,nombre) values (201,'D','OTRO TIPO')"), /check/);
+  await rejects(as('editor', "select email from socios"), /column "email" does not exist/);
+});
+
+test('director: solo socios N° 2 a 8, cargo por estado civil, y queda registrado', async () => {
+  await db.query(`insert into socios(id,n_orden,tipo_socio,nombre,dni,estado_civil) values
+    ('${D2}',2,'A','DIRECTORA DE PRUEBA','40000012','CASADA'),
+    ('50000000-0000-4000-8000-000000000019',9,'A','NO ES DIRECTOR','40000019','SOLTERO')`);
+  const r = (await as('asesor', 'select * from documentos_directores()', [], false)).rows;
+  assert.deepEqual(r.map(x => [x.n_orden, x.cargo, x.dni]), [[2, 'Directora', '40000012']]);
+  await rejects(as('lector', 'select * from documentos_directores()'), /Sin permiso/);
+  await as('asesor', "select documento_registrar($1, array['contrato'], 'pdf', '2026-12-23', $2)", [S1, D2], false);
+  await rejects(as('asesor', "select documento_registrar($1, array['contrato'], 'pdf', null, $2)", [S1, S2]), /N° 2 a 8/);
+  const u = (await as('editor', 'select director_id from documentos_emitidos order by id desc limit 1')).rows[0];
+  assert.equal(u.director_id, D2);
+});
+
+test('eliminar: solo el editor, con motivo y N° de orden; deja copia completa', async () => {
+  const v = (await db.query('select version from socios where id=$1', [S3])).rows[0].version;
+  await rejects(as('asesor', "select matriz_eliminar_socio($1,$2,'desistio de la compra','200')", [S3, v], false), /Solo el editor/);
+  await rejects(as('editor', "select matriz_eliminar_socio($1,$2,'desistio de la compra','200')", [S3, v], false), /Solo el editor/); // sin 2FA
+  await rejects(as('editor', "select matriz_eliminar_socio($1,$2,'x','200')", [S3, v]), /motivo/);
+  await rejects(as('editor', "select matriz_eliminar_socio($1,$2,'desistio de la compra','201')", [S3, v]), /no coincide/);
+  await rejects(as('editor', "select matriz_eliminar_socio($1,$2,'desistio de la compra','200')", [S3, v - 1]), /otra sesión/);
+  await as('editor', "select matriz_eliminar_socio($1,$2,'desistio de la compra','200')", [S3, v]);
+  assert.equal((await db.query('select count(*)::int c from socios where id=$1', [S3])).rows[0].c, 0);
+  const e = (await as('editor', 'select * from socios_eliminados')).rows;
+  assert.equal(e.length, 1);
+  assert.equal(e[0].n_orden, 200);
+  assert.equal(e[0].actor_id, U.editor);
+  assert.equal(e[0].copia.dni, '40000003');
+  assert.ok(Array.isArray(e[0].copia.escaneos));
+  assert.equal((await as('asesor', 'select * from socios_eliminados', [], false)).rows.length, 0);
+  await rejects(as('editor', 'delete from socios_eliminados'), /permission denied/);
+  await rejects(as('editor', "update socios_eliminados set motivo='otro motivo'"), /permission denied/);
 });
