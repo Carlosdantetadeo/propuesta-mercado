@@ -3,7 +3,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Parametros, Socio } from '../matriz/calculo';
 import { DemoRepo, numParams, socioDesdeVista } from '../matriz/repo';
-import type { TipoDoc } from './datos';
+import type { Director, TipoDoc } from './datos';
 import { accesoGestion, pedir2FA } from '../gestion/acceso';
 
 export type FilaSocio = {
@@ -21,7 +21,9 @@ export interface DocsRepo {
   /** Datos completos de un socio (la consulta queda registrada). */
   datos(id: string): Promise<{ socio: Socio; params: Parametros }>;
   /** Registra la emision; falla si un comercial pide Word. */
-  registrar(id: string, docs: TipoDoc[], formato: 'pdf' | 'word', fechaFirma: string): Promise<void>;
+  registrar(id: string, docs: TipoDoc[], formato: 'pdf' | 'word', fechaFirma: string, directorId: string): Promise<void>;
+  /** Socios N° 2 a 8, que pueden firmar como director (cargo null si falta el estado civil). */
+  directores(): Promise<(Omit<Director, 'cargo'> & { n_orden: number; cargo: Director['cargo'] | null })[]>;
   plantilla(archivo: string): Promise<ArrayBuffer>;
   plantillas(): Promise<Plantilla[]>;
   subirPlantilla(archivo: string, f: File): Promise<void>;
@@ -50,9 +52,15 @@ export class SupabaseDocsRepo implements DocsRepo {
     if (error) throw new Error(error.message);
     return { socio: socioDesdeVista((data as any).socio), params: numParams((data as any).parametros) };
   }
-  async registrar(id: string, docs: TipoDoc[], formato: 'pdf' | 'word', fechaFirma: string) {
-    const { error } = await this.sb.rpc('documento_registrar', { p_socio: id, p_documentos: docs, p_formato: formato, p_fecha_firma: fechaFirma });
+  async registrar(id: string, docs: TipoDoc[], formato: 'pdf' | 'word', fechaFirma: string, directorId: string) {
+    const { error } = await this.sb.rpc('documento_registrar', { p_socio: id, p_documentos: docs, p_formato: formato,
+      p_fecha_firma: fechaFirma, p_director: directorId });
     if (error) throw new Error(error.message);
+  }
+  async directores() {
+    const { data, error } = await this.sb.rpc('documentos_directores');
+    if (error) throw new Error(error.message);
+    return (data || []) as any[];
   }
   async plantilla(archivo: string) {
     if (!this.cache.has(archivo)) {
@@ -97,6 +105,13 @@ export class DemoDocsRepo implements DocsRepo {
     return { socio: c.socios.find(s => s.id === id)!, params: c.params };
   }
   async registrar() { /* en la demo no se registra */ }
+  async directores() {
+    const { socios } = await this.base.cargar();
+    return socios.filter(s => s.n_orden >= 2 && s.n_orden <= 8).map(s => ({
+      id: s.id, n_orden: s.n_orden, nombre: s.nombre, dni: s.dni || '',
+      cargo: /A$/.test(s.estado_civil || '') ? 'Directora' as const : /O$/.test(s.estado_civil || '') ? 'Director' as const : null,
+    }));
+  }
   async plantilla(archivo: string) {
     if (this.subidas.has(archivo)) return this.subidas.get(archivo)!;
     if (!import.meta.env.DEV) throw new Error('Plantillas no disponibles en modo demostración.');

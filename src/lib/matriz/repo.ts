@@ -13,6 +13,8 @@ export type Carga = {
 };
 export type LocalInput = { codigo: string; precio: number; ubicacion: string | null };
 export type DatosSocio = Omit<Socio, 'id' | 'version' | 'locales' | 'firmas'>;
+/** Copia de un socio eliminado (historial; no se edita ni se borra). */
+export type Eliminado = { eliminado_en: string; n_orden: number; nombre: string; motivo: string; actor: string | null; copia: any };
 
 export interface MatrizRepo {
   modo: 'demo' | 'supabase';
@@ -25,6 +27,9 @@ export interface MatrizRepo {
   guardarCoeficiente(area: number, coeficiente: number): Promise<void>;
   recargarSocio(id: string, coefs: Map<number, number>, puestos: Map<string, PuestoRef>): Promise<Socio>;
   historial(id: string): Promise<Cambio[]>;
+  /** Elimina guardando antes una copia completa. confirmacion = N° de orden escrito por el usuario. */
+  eliminarSocio(id: string, version: number, motivo: string, confirmacion: string): Promise<void>;
+  eliminados(): Promise<Eliminado[]>;
 }
 
 export class ConflictoError extends Error {
@@ -42,7 +47,7 @@ export function socioDesdeVista(r: any): Socio {
   return {
     id: r.id, n_orden: r.n_orden, tipo_socio: r.tipo_socio, item: r.item, nombre: r.nombre, dni: r.dni,
     copia_dni: !!r.copia_dni, fecha_nacimiento: r.fecha_nacimiento, dni_caducidad: r.dni_caducidad,
-    dni_no_caduca: !!r.dni_no_caduca, telefono: r.telefono, email: r.email, direccion: r.direccion,
+    dni_no_caduca: !!r.dni_no_caduca, telefono: r.telefono, direccion: r.direccion,
     estado_civil: r.estado_civil, conyuge_nombre: r.conyuge_nombre, conyuge_dni: r.conyuge_dni,
     ciudad: r.ciudad, distrito: r.distrito, rubro: r.rubro, mercado_actual: r.mercado_actual,
     tipo_comprador: r.tipo_comprador, fecha_registro: r.fecha_registro, aporte: n(r.aporte),
@@ -153,6 +158,21 @@ export class SupabaseRepo implements MatrizRepo {
     if (error) throw new Error(error.message);
     return (data || []).map((c: any) => ({ ...c, actor: c.actor_id }));
   }
+
+  async eliminarSocio(id: string, version: number, motivo: string, confirmacion: string) {
+    const { error } = await this.sb.rpc('matriz_eliminar_socio', { p_socio: id, p_version: version, p_motivo: motivo, p_confirmacion: confirmacion });
+    if (error) {
+      if (error.code === '40001') throw new ConflictoError();
+      throw new Error(error.message);
+    }
+  }
+
+  async eliminados(): Promise<Eliminado[]> {
+    const { data, error } = await this.sb.from('socios_eliminados').select('eliminado_en,n_orden,nombre,motivo,actor_id,copia')
+      .order('eliminado_en', { ascending: false }).limit(500);
+    if (error) throw new Error(error.message);
+    return (data || []).map((e: any) => ({ ...e, actor: e.actor_id }));
+  }
 }
 
 // ======================================================================= Demo
@@ -199,7 +219,7 @@ export class DemoRepo implements MatrizRepo {
         nombre: `${pick(NOMBRES)} ${pick(NOMBRES)} ${pick(APELLIDOS)} ${pick(APELLIDOS)}`,
         dni: i === 9 ? null : String(10000000 + i * 7919).slice(0, 8), copia_dni: i % 5 !== 0,
         fecha_nacimiento: `19${60 + (i % 35)}-0${1 + (i % 9)}-1${i % 9}`, dni_caducidad: i === 11 ? '2025-10-16' : `20${28 + (i % 6)}-05-20`,
-        dni_no_caduca: false, telefono: `9${String(10000000 + i * 3571).slice(0, 8)}`, email: null,
+        dni_no_caduca: false, telefono: `9${String(10000000 + i * 3571).slice(0, 8)}`,
         direccion: i === 14 ? null : `AV. EJEMPLO ${100 + i} MZ ${String.fromCharCode(65 + (i % 8))} LT ${i}`,
         estado_civil: casado ? 'CASADO' : i % 2 ? 'SOLTERO' : 'SOLTERA',
         conyuge_nombre: casado && i !== 7 ? 'CONYUGE DE EJEMPLO' : null, conyuge_dni: casado && i !== 7 ? '40000000' : null,
@@ -282,4 +302,19 @@ export class DemoRepo implements MatrizRepo {
   }
   async recargarSocio(id: string) { return this.clone(this.socios.find(x => x.id === id)!); }
   async historial(id: string) { return this.clone(this.cambios.filter(c => c.id === id)); }
+
+  private borrados: Eliminado[] = [];
+  async eliminarSocio(id: string, version: number, motivo: string, confirmacion: string) {
+    const i = this.socios.findIndex(x => x.id === id);
+    if (i < 0) throw new Error('Socio no encontrado');
+    const s = this.socios[i];
+    if (s.version !== version) throw new ConflictoError();
+    if (motivo.trim().length < 5) throw new Error('Escribe el motivo de la eliminación.');
+    if (confirmacion.trim() !== String(s.n_orden)) throw new Error('El N° de orden escrito no coincide.');
+    this.borrados.unshift({ eliminado_en: new Date().toISOString(), n_orden: s.n_orden, nombre: s.nombre, motivo: motivo.trim(),
+      actor: 'Editor (demo)', copia: this.clone(s) });
+    this.socios.splice(i, 1);
+    this.log(id, 'socios', 'delete', { nombre: s.nombre, n_orden: s.n_orden }, null);
+  }
+  async eliminados() { return this.clone(this.borrados); }
 }

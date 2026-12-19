@@ -1,6 +1,6 @@
 // Panel /gestion/firmas: bandeja por etapa, agenda de citas y ficha de firma con escaneos.
 import { supabase } from '../supabase';
-import { ETAPAS, etapa, type Etapa } from '../matriz/calculo';
+import { ETAPAS, etapa, etiquetaTipo, type Etapa } from '../matriz/calculo';
 import {
   ConflictoFirma, DOC_ESCANEO, DemoFirmasRepo, SupabaseFirmasRepo, validarArchivo,
   type CambiosFirma, type DocEscaneo, type FilaFirma, type FirmasRepo, type Perfil,
@@ -140,7 +140,7 @@ function pintarFicha() {
   if (!f) return cerrar();
   const admin = perfil.rol === 'admin';
   $('f-titulo').textContent = f.nombre;
-  $('f-sub').textContent = [`N° ${f.n_orden}`, f.tipo_socio ? `Socio ${f.tipo_socio}` : '', f.telefono ? `Tel. ${f.telefono}` : '', f.locales.join(', ')].filter(Boolean).join(' · ');
+  $('f-sub').textContent = [`N° ${f.n_orden}`, f.tipo_socio ? etiquetaTipo(f.tipo_socio) : '', f.telefono ? `Tel. ${f.telefono}` : '', f.locales.join(', ')].filter(Boolean).join(' · ');
   $<HTMLAnchorElement>('f-docs').href = `/gestion/documentos?socio=${f.id}`;
   const vig = (d: DocEscaneo) => f.escaneos.filter(e => e.documento === d && !e.anulado);
   const deshacer = (campo: string) => admin ? `<button class="link" data-quitar="${campo}">Desmarcar</button>` : '';

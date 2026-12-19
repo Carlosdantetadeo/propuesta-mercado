@@ -25,17 +25,28 @@ export function errorPlantilla(e: any): string {
 
 const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 
-/** Por cada seccion del Word: true si empieza "continua" (sigue en la misma hoja). */
-async function seccionesContinuas(docx: Blob): Promise<boolean[]> {
+interface Seccion { continua: boolean; apaisada: boolean }
+
+/** Por cada seccion del Word: si empieza "continua" (misma hoja) y si es horizontal. */
+async function secciones(docx: Blob): Promise<Seccion[]> {
   const xml = new PizZip(await docx.arrayBuffer()).file('word/document.xml')!.asText();
   const dom = new DOMParser().parseFromString(xml, 'application/xml');
   return [...dom.getElementsByTagNameNS(W_NS, 'sectPr')]
     .filter(s => s.parentElement?.localName !== 'sectPrChange')
-    .map(s => s.getElementsByTagNameNS(W_NS, 'type')[0]?.getAttributeNS(W_NS, 'val') === 'continuous');
+    .map(s => {
+      const pg = s.getElementsByTagNameNS(W_NS, 'pgSz')[0];
+      const w = +(pg?.getAttributeNS(W_NS, 'w') || 0), h = +(pg?.getAttributeNS(W_NS, 'h') || 0);
+      return {
+        continua: s.getElementsByTagNameNS(W_NS, 'type')[0]?.getAttributeNS(W_NS, 'val') === 'continuous',
+        apaisada: pg?.getAttributeNS(W_NS, 'orient') === 'landscape' || w > h,
+      };
+    });
 }
 
-const ALTO_A4 = (297 / 25.4) * 96; // px
+const MM = 96 / 25.4; // px por mm
+const alto = (s: HTMLElement) => (s.classList.contains('apaisada') ? 210 : 297) * MM;
 const AJUSTE_MAX = 1.45;
+const AJUSTE_MAX_WORD = 1.8;
 
 /**
  * docx-preview dibuja cada seccion del Word como una hoja y no pagina el texto. Estos Word
@@ -47,7 +58,7 @@ const AJUSTE_MAX = 1.45;
  *     fila de titulos);
  *  el encabezado (logo) se repite en cada hoja y el pie lleva "n | total".
  */
-function paginar(d: Document, continuas: boolean[]) {
+function paginar(d: Document, info: Seccion[]) {
   const wrap = d.querySelector('.docx-wrapper') as HTMLElement;
   const hojas = () => [...wrap.querySelectorAll<HTMLElement>(':scope > section.docx')];
   const contenido = (s: HTMLElement) => [...s.children].filter(e => e.tagName !== 'HEADER' && e.tagName !== 'FOOTER') as HTMLElement[];
@@ -62,11 +73,24 @@ function paginar(d: Document, continuas: boolean[]) {
     if (p) p.style.breakBefore = 'column';
   }
 
+  // 0b. cortes de pagina de Word: el bloque (fila de tabla o parrafo) donde empieza cada hoja
+  const it2 = d.createTreeWalker(wrap, NodeFilter.SHOW_TEXT);
+  const textosPag: Text[] = [];
+  while (it2.nextNode()) if ((it2.currentNode as Text).data.includes(MARCA_PAGINA)) textosPag.push(it2.currentNode as Text);
+  const cortes: HTMLElement[] = [];
+  for (const t of textosPag) {
+    t.data = t.data.split(MARCA_PAGINA).join('');
+    const b = (t.parentElement?.closest('tr') || t.parentElement?.closest('p')) as HTMLElement | null;
+    if (b && cortes[cortes.length - 1] !== b) cortes.push(b);
+  }
+
   // 1. juntar secciones continuas
   const secs = hojas();
-  if (secs.length === continuas.length) {
+  if (secs.length === info.length) {
+    secs.forEach((x, i) => x.classList.toggle('apaisada', info[i].apaisada));
     for (let i = secs.length - 1; i > 0; i--) {
-      if (!continuas[i]) continue;
+      // Word empieza hoja nueva si cambia la orientacion, aunque la seccion sea continua
+      if (!info[i].continua || info[i].apaisada !== info[i - 1].apaisada) continue;
       const prev = secs[i - 1], pie = prev.querySelector(':scope > footer');
       for (const el of contenido(secs[i])) prev.insertBefore(el, pie);
       secs[i].remove();
@@ -101,7 +125,7 @@ function paginar(d: Document, continuas: boolean[]) {
   // 3. ajustar o partir hojas largas
   const limite = (s: HTMLElement) => {
     const cs = getComputedStyle(s);
-    return s.getBoundingClientRect().top + ALTO_A4 - parseFloat(cs.paddingBottom);
+    return s.getBoundingClientRect().top + alto(s) - parseFloat(cs.paddingBottom);
   };
   const desborde = (s: HTMLElement) => {
     const cont = contenido(s);
@@ -116,14 +140,68 @@ function paginar(d: Document, continuas: boolean[]) {
     s.after(n);
     return n;
   };
+  // parte la hoja s justo antes de el: el y todo lo que sigue pasan a una hoja nueva
+  const partir = (s: HTMLElement, el: HTMLElement) => {
+    const nueva = nuevaHoja(s);
+    const camino: HTMLElement[] = [];
+    for (let n: HTMLElement | null = el; n && n !== s; n = n.parentElement) camino.unshift(n);
+    let destino: HTMLElement = nueva;
+    camino.forEach((nodo, i) => {
+      const ultimo = i === camino.length - 1;
+      const sig = (n: ChildNode | null) => { while (n) { const x = n.nextSibling; if (!(n instanceof HTMLElement && /^(HEADER|FOOTER)$/.test(n.tagName))) destino.appendChild(n); n = x; } };
+      if (ultimo) { sig(nodo); return; }
+      const copia = nodo.cloneNode(false) as HTMLElement;
+      // la tabla conserva el ancho de sus columnas
+      if (nodo.tagName === 'TABLE') nodo.querySelectorAll(':scope > colgroup').forEach(c => copia.appendChild(c.cloneNode(true)));
+      destino.appendChild(copia);
+      sig(nodo.nextSibling);
+      destino = copia;
+    });
+    // tabla tipo listado (cronograma): repetir la fila de titulos
+    if (el.tagName === 'TR') {
+      const tOrig = camino.find(n => n.tagName === 'TABLE');
+      const filas = tOrig ? [...tOrig.querySelectorAll<HTMLElement>(':scope > tbody > tr, :scope > tr')] : [];
+      const tNueva = el.closest('table');
+      if (filas.length > 1 && filas[0].children.length >= 4 && tNueva && el.parentElement) el.parentElement.insertBefore(filas[0].cloneNode(true), el);
+    }
+    return nueva;
+  };
+  const achicarVacios = (s: HTMLElement, r: number) => {
+    const vacios = contenido(s).flatMap(a => [...a.querySelectorAll<HTMLElement>('p')])
+      .filter(p => !p.textContent?.trim() && !p.querySelector('img, svg'));
+    const cont = contenido(s), ini = cont[0]?.getBoundingClientRect().top ?? 0;
+    const sobra = (limite(s) - ini) * (r - 1);
+    const alturas = vacios.map(p => p.getBoundingClientRect().height);
+    const total = alturas.reduce((a, b) => a + b, 0);
+    if (!total) return;
+    const f = Math.max(0.25, 1 - sobra / total);
+    vacios.forEach((p, i) => {
+      const h = Math.max(2, alturas[i] * f);
+      Object.assign(p.style, { height: `${h}px`, minHeight: '0', lineHeight: `${h}px`, marginTop: '0', marginBottom: '0', overflow: 'hidden' });
+    });
+  };
+  const primeraLinea = (s: HTMLElement) => contenido(s)[0]?.getBoundingClientRect().top ?? 0;
+  for (const b of cortes) {
+    const s = b.closest('section.docx') as HTMLElement | null;
+    if (!s || b.getBoundingClientRect().top - primeraLinea(s) < 4) continue; // ya empieza hoja
+    partir(s, b);
+  }
+
   for (let guard = 0, k = 0; k < hojas().length && guard < 400; guard++) {
     const s = hojas()[k];
-    const r = desborde(s);
+    let r = desborde(s);
+    const ultima = k === hojas().length - 1;
+    // ultima hoja (cierre con firmas): Word la deja en una pagina; antes de achicar la letra se
+    // achican los renglones vacios que separan las firmas (el navegador los dibuja mas altos)
+    if (r > 1.001 && ultima && cortes.length) achicarVacios(s, r);
+    r = desborde(s);
     if (r <= 1.001) { k++; continue; }
     // Una hoja que en Word cabe en una pagina (estos Word comprimen el ancho de letra, w:w, que el
     // navegador no aplica) se ajusta a la hoja; solo se parten los bloques de varias paginas
     // (Anexo I + cronograma), que se pasan mucho mas.
-    if (r <= AJUSTE_MAX) {
+    // la ultima hoja (cierre con firmas) Word la deja en una sola pagina: con los cortes de Word
+    // se ajusta aunque se pase mas, para no crear una hoja de firmas que Word no tiene
+    if (r <= (cortes.length && ultima ? AJUSTE_MAX_WORD : AJUSTE_MAX)) {
       for (const a of contenido(s)) a.style.zoom = String((parseFloat(a.style.zoom || '1') / r) * 0.995);
       k++; continue;
     }
@@ -202,12 +280,15 @@ const ESTILO_HOJAS = `
   .docx-wrapper{background:#e9ece6!important;padding:24px 0!important}
   .docx-wrapper>section.docx{box-shadow:0 2px 14px #0b140f26!important;margin:0 auto 22px!important;position:relative;box-sizing:border-box!important;width:210mm!important;min-height:297mm!important}
   article[style*="column-count"] :is(table,tr,p){break-inside:avoid}
+  .docx-wrapper>section.docx.apaisada{width:297mm!important;min-height:210mm!important;page:apaisada}
   .pie-pagina{position:absolute;right:20mm;bottom:10mm;font:9pt Arial,Helvetica,sans-serif;color:#444}
   @media screen{.docx-wrapper{zoom:var(--ajuste,1)}}
   @page{size:A4;margin:0}
+  @page apaisada{size:A4 landscape;margin:0}
   @media print{
     html,body,.docx-wrapper{background:#fff!important;padding:0!important}
     .docx-wrapper>section.docx{box-shadow:none!important;margin:0!important;height:297mm!important;break-after:page;overflow:hidden}
+    .docx-wrapper>section.docx.apaisada{height:210mm!important}
     .docx-wrapper>section.docx:last-child{break-after:auto}
   }`;
 
@@ -224,12 +305,23 @@ const NS = {
  * con su ancho, su sangria y su color de fondo.
  */
 const MARCA_COLUMNA = '⁣COL⁣';
+const MARCA_PAGINA = '⁣PAG⁣';
 
 function cuadrosEnLinea(xml: string): string {
   const dom = new DOMParser().parseFromString(xml, 'application/xml');
   if (dom.getElementsByTagName('parsererror').length) return xml;
   const W = W_NS, el = (n: string) => dom.createElementNS(W, 'w:' + n);
   const conAttr = (n: string, at: Record<string, string>) => { const e = el(n); for (const k in at) e.setAttributeNS(W, 'w:' + k, at[k]); return e; };
+  // Cortes de pagina que Word guardo al dibujar el documento (w:lastRenderedPageBreak): se usan
+  // como saltos obligatorios para que cada hoja (y cada firma) caiga donde cae en Word.
+  for (const lr of [...dom.getElementsByTagNameNS(W, 'lastRenderedPageBreak')]) {
+    let x: Node | null = lr.parentNode, enCuadro = false;
+    while (x) { if ((x as Element).localName === 'txbxContent') { enCuadro = true; break; } x = x.parentNode; }
+    if (enCuadro) { lr.remove(); continue; }
+    const t = el('t'); t.textContent = MARCA_PAGINA;
+    lr.parentNode!.replaceChild(t, lr);
+  }
+
   const alts = [...dom.getElementsByTagNameNS(NS.mc, 'AlternateContent')];
   let cambios = 0;
   for (const alt of alts) {
@@ -317,7 +409,7 @@ function cuadrosEnLinea(xml: string): string {
     while (run && (run as Element).localName !== 'r') run = run.parentNode;
     if (run?.parentNode) { run.parentNode.removeChild(run); cambios++; }
   }
-  return cambios ? new XMLSerializer().serializeToString(dom) : xml;
+  return new XMLSerializer().serializeToString(dom);
 }
 
 /**
@@ -360,11 +452,11 @@ export async function vistaPrevia(docx: Blob, frame: HTMLIFrameElement): Promise
   fuentesConRespaldo(d);
   await new Promise(r => { fuentes.onload = fuentes.onerror = r; setTimeout(r, 4000); });
   await d.fonts?.ready;
-  const n = paginar(d, await seccionesContinuas(docx));
+  const n = paginar(d, await secciones(docx));
   // en pantallas angostas (celular) la hoja se achica para verse entera; al imprimir no aplica
   const ajustar = () => {
     const ancho = frame.clientWidth || d.documentElement.clientWidth;
-    const hoja = (210 / 25.4) * 96 + 24;
+    const hoja = (d.querySelector('section.docx.apaisada') ? 297 : 210) * MM + 24;
     d.documentElement.style.setProperty('--ajuste', String(Math.min(1, ancho / hoja)));
   };
   ajustar();

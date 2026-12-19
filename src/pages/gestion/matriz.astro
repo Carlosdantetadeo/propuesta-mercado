@@ -67,6 +67,7 @@ import '../../styles/admin.css';
       <div class="account">
         <span id="who" class="badge-admin">—</span>
         <span class="badge-2fa" id="badge-2fa" hidden>🔒 2FA</span>
+        <button id="btn-eliminados" class="btn sm" hidden>Eliminados</button>
         <button id="btn-params" class="btn sm">Parámetros</button>
         <button data-logout class="btn sm">Salir</button>
       </div>
@@ -76,10 +77,11 @@ import '../../styles/admin.css';
     <p id="load-err" class="err" hidden style="margin:0 0 12px"></p>
 
     <div class="stats">
-      <div class="stat"><b id="s-total">—</b><span>Socios</span></div>
+      <div class="stat"><b id="s-total">—</b><span>Total</span></div>
       <div class="stat tA"><b id="s-a">—</b><span>Tipo A</span></div>
       <div class="stat tB"><b id="s-b">—</b><span>Tipo B</span></div>
       <div class="stat tC"><b id="s-c">—</b><span>Tipo C</span></div>
+      <div class="stat tP"><b id="s-comp">—</b><span>Compradores</span></div>
       <div class="stat ok"><b id="s-anexo">—</b><span>Anexo I firmado</span></div>
       <div class="stat ok"><b id="s-contrato">—</b><span>Contrato firmado</span></div>
       <div class="stat warn"><b id="s-pend">—</b><span>Con pendientes</span></div>
@@ -88,13 +90,13 @@ import '../../styles/admin.css';
     <div class="toolbar" style="margin-top:14px">
       <span class="search"><input id="q" type="search" placeholder="Buscar nombre, DNI, N° o puesto…" /></span>
       <div class="seg" id="tipo-seg">
-        <button data-t="" class="on">Todos</button><button data-t="A">A</button><button data-t="B">B</button><button data-t="C">C</button>
+        <button data-t="" class="on">Todos</button><button data-t="A">A</button><button data-t="B">B</button><button data-t="C">C</button><button data-t="COMPRADOR">Compradores</button>
       </div>
       <select id="etapa"><option value="">Todas las etapas</option></select>
       <label class="check"><input type="checkbox" id="solo-pend" /> Solo con pendientes</label>
       <span class="count" id="count"></span>
       <button class="btn sm" id="btn-export">Exportar Excel ↓</button>
-      <button class="btn sm primary" id="btn-nuevo">+ Nuevo socio</button>
+      <button class="btn sm primary" id="btn-nuevo">+ Nuevo comprador</button>
     </div>
 
     <div class="tablewrap">
@@ -120,7 +122,7 @@ import '../../styles/admin.css';
           <h3>Datos personales</h3>
           <div class="grid">
             <label class="f">N° de orden<input name="n_orden" type="number" min="1" required /></label>
-            <label class="f">Tipo de socio<select name="tipo_socio"><option value="">— Sin tipo —</option><option>A</option><option>B</option><option>C</option></select></label>
+            <label class="f">Categoría<select name="tipo_socio"><option value="">— Sin tipo —</option><option value="A">Socio A</option><option value="B">Socio B</option><option value="C">Socio C</option><option value="COMPRADOR">Comprador</option></select></label>
             <label class="f">Tipo de comprador<select name="tipo_comprador"><option>COMERCIANTE</option><option>INVERSOR</option></select></label>
             <label class="f w2">Nombres y apellidos<input name="nombre" required maxlength="200" /></label>
             <label class="f">DNI / CE<input name="dni" maxlength="12" /></label>
@@ -129,7 +131,6 @@ import '../../styles/admin.css';
             <label class="f">Caducidad del DNI<input name="dni_caducidad" type="date" /></label>
             <label class="f inline"><input name="dni_no_caduca" type="checkbox" /> DNI no caduca</label>
             <label class="f">Teléfono<input name="telefono" maxlength="20" inputmode="tel" /></label>
-            <label class="f">Correo<input name="email" type="email" maxlength="120" /></label>
             <label class="f w2">Dirección<input name="direccion" maxlength="200" /></label>
             <label class="f">Distrito<input name="distrito" maxlength="80" /></label>
             <label class="f">Ciudad<input name="ciudad" maxlength="80" /></label>
@@ -161,7 +162,7 @@ import '../../styles/admin.css';
             <label class="f">Pago anticipado ($)<input name="pago_anticipado" type="number" min="0" step="0.01" /></label>
             <label class="f">10% a la firma del contrato ($)<input name="contrato_10" type="number" min="0" step="0.01" /></label>
             <label class="f">10% en máx. 3 meses ($)<input name="pago_3_meses" type="number" min="0" step="0.01" /></label>
-            <label class="f">Fecha límite del 10%<input name="fecha_pago_3_meses" type="date" /></label>
+            <p class="f hint-calc">Fecha límite del 2.º 10%: <b>se calcula sola</b> al emitir el contrato (fecha de firma + 3 meses).</p>
             <label class="f">N° de cuotas<select name="n_cuotas"><option value="">—</option><option>12</option><option>24</option><option>36</option><option>48</option><option>60</option><option>72</option></select></label>
             <label class="f">Inicio de cuotas<input name="inicio_cuotas" type="date" /></label>
             <label class="f">Fecha de separación<input name="separacion_fecha" type="date" /></label>
@@ -197,11 +198,40 @@ import '../../styles/admin.css';
         </section>
       </div>
       <div class="drawer-foot">
+        <button type="button" class="btn red" id="f-eliminar" hidden>Eliminar…</button>
         <span class="msg" id="f-msg"></span>
         <button type="button" class="btn" data-cerrar>Cancelar</button>
         <button type="submit" class="btn primary" id="f-guardar">Guardar cambios</button>
       </div>
     </form>
+  </div>
+
+  <!-- ELIMINAR (doble confirmación) -->
+  <div id="elim" class="modal-bg" hidden>
+    <form id="elim-form" class="modal">
+      <h2>Eliminar de la matriz</h2>
+      <p class="sub" id="elim-quien"></p>
+      <div id="elim-paso1">
+        <p class="elim-aviso">Se borran sus datos, locales (quedan libres) y proceso de firma. Queda una <b>copia completa en el historial de eliminados</b>, pero el socio deja de aparecer en Documentos y Firmas.</p>
+        <label class="f">Motivo (obligatorio)<textarea id="elim-motivo" maxlength="500" placeholder="Ej.: desistió de la compra el 18/12, devolución de separación"></textarea></label>
+      </div>
+      <div id="elim-paso2" hidden>
+        <p class="elim-aviso">Segunda confirmación: escribe el <b>N° de orden</b> <b id="elim-n"></b> para eliminar definitivamente.</p>
+        <label class="f">N° de orden<input id="elim-confirma" inputmode="numeric" autocomplete="off" /></label>
+      </div>
+      <p id="elim-err" class="err" hidden></p>
+      <div class="foot"><button type="button" class="btn" id="elim-cancel">Cancelar</button><button type="submit" class="btn red" id="elim-ok">Continuar</button></div>
+    </form>
+  </div>
+
+  <!-- ELIMINADOS -->
+  <div id="elims" class="modal-bg" hidden>
+    <div class="modal wide" style="max-height:92dvh;overflow-y:auto">
+      <h2>Historial de eliminados</h2>
+      <p class="sub">Copia de cada socio o comprador eliminado, tal como estaba. No se puede editar ni borrar.</p>
+      <ul class="hist" id="elims-list"></ul>
+      <div class="foot"><button type="button" class="btn" id="elims-close">Cerrar</button></div>
+    </div>
   </div>
 
   <!-- PARÁMETROS -->
@@ -227,9 +257,7 @@ import '../../styles/admin.css';
         <label class="f w2">Firmante 1<input name="firmante1_nombre" /></label>
         <label class="f">DNI firmante 1<input name="firmante1_dni" /></label>
         <label class="f">Cargo firmante 1<input name="firmante1_cargo" /></label>
-        <label class="f w2">Firmante 2<input name="firmante2_nombre" /></label>
-        <label class="f">DNI firmante 2<input name="firmante2_dni" /></label>
-        <label class="f">Cargo firmante 2<input name="firmante2_cargo" /></label>
+        <p class="f w2 hint-calc">Segundo firmante: el asesor elige, al emitir los documentos, un director entre los socios N° 2 a 8.</p>
       </div>
       <h3 style="font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);margin:18px 0 8px">Coeficiente de participación por área (reglamento)</h3>
       <div class="grid" id="params-coefs"></div>

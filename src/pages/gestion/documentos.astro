@@ -66,9 +66,14 @@ import '../../styles/admin.css';
               <p id="sel-sub"></p>
               <div class="chips" id="sel-locales" style="margin-top:8px;max-width:none"></div>
             </div>
-            <label class="f" style="min-width:190px">Fecha de firma
-              <input id="fecha-firma" type="date" />
-            </label>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+              <label class="f" style="min-width:150px">Fecha de firma
+                <input id="fecha-firma" type="date" />
+              </label>
+              <label class="f" style="min-width:240px">Director que firma
+                <select id="director"><option value="">— Elige (socios N° 2 a 8) —</option></select>
+              </label>
+            </div>
           </div>
           <p id="sel-err" class="err" hidden></p>
           <div id="docs-cards" class="docs-cards"></div>

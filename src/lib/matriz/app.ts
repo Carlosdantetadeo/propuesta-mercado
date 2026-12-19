@@ -4,7 +4,7 @@
 import { supabase } from '../supabase';
 import { volverA } from '../gestion/acceso';
 import {
-  alertas, cronograma, ESTADOS_CIVILES, ETAPAS, etapa, firmasVacias, resumen,
+  alertas, cronograma, ESTADOS_CIVILES, ETAPAS, etapa, etiquetaTipo, firmasVacias, resumen,
   type Firmas, type Parametros, type Socio,
 } from './calculo';
 import { ConflictoError, DemoRepo, SupabaseRepo, type DatosSocio, type LocalInput, type MatrizRepo, type PuestoRef } from './repo';
@@ -92,7 +92,7 @@ async function entrar() {
     $('who').textContent = c.nombre + (editor ? ' · Editor' : ' · Solo lectura');
     $('who').className = editor ? 'badge-admin' : 'badge-ro';
     show('badge-2fa', repo.modo === 'supabase');
-    show('btn-nuevo', editor);
+    show('btn-nuevo', editor); show('btn-eliminados', editor);
     $<HTMLDataListElement>('dl-puestos').innerHTML = c.puestos.map(p => `<option value="${esc(p.codigo)}">${esc(p.rubro || '')} · ${p.area ?? '?'} m²</option>`).join('');
     render();
   } catch (e: any) {
@@ -129,6 +129,7 @@ function render() {
   $('s-a').textContent = cnt(s => s.tipo_socio === 'A');
   $('s-b').textContent = cnt(s => s.tipo_socio === 'B');
   $('s-c').textContent = cnt(s => s.tipo_socio === 'C');
+  $('s-comp').textContent = cnt(s => s.tipo_socio === 'COMPRADOR');
   $('s-anexo').textContent = cnt(s => s.firmas.anexo_firmado);
   $('s-contrato').textContent = cnt(s => s.firmas.contrato_firmado);
   $('s-pend').textContent = cnt(s => alertas(s, params).length > 0);
@@ -138,7 +139,7 @@ function render() {
     const r = resumen(s, params), al = alertas(s, params), ei = etapaIdx(s);
     return `<tr class="clic" data-id="${esc(s.id)}">
       <td class="num n">${s.n_orden}</td>
-      <td class="tipo-c">${s.tipo_socio ? `<span class="tipo ${s.tipo_socio}">${s.tipo_socio}</span>` : '<span class="tipo x" title="Sin tipo">?</span>'}</td>
+      <td class="tipo-c">${s.tipo_socio ? `<span class="tipo ${s.tipo_socio}" title="${etiquetaTipo(s.tipo_socio)}">${s.tipo_socio === 'COMPRADOR' ? 'COMP' : s.tipo_socio}</span>` : '<span class="tipo x" title="Sin tipo">?</span>'}</td>
       <td class="socio"><b>${esc(s.nombre)}</b><small>DNI ${esc(s.dni || '—')} · ${esc(s.distrito || '')}</small></td>
       <td class="loc"><div class="chips">${s.locales.map(l => `<span class="chip">${esc(l.codigo)}</span>`).join('') || '<span style="color:var(--faint)">—</span>'}</div></td>
       <td class="num fin-c">${usd0(r.precio_final)}</td>
@@ -156,9 +157,10 @@ let locEdit: LocalInput[] = [];
 const form = () => $<HTMLFormElement>('ficha-form');
 const campo = (name: string) => form().elements.namedItem(name) as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
-const CAMPOS_TEXTO = ['nombre', 'dni', 'telefono', 'email', 'direccion', 'distrito', 'ciudad', 'rubro', 'mercado_actual',
+const CAMPOS_TEXTO = ['nombre', 'dni', 'telefono', 'direccion', 'distrito', 'ciudad', 'rubro', 'mercado_actual',
   'conyuge_nombre', 'conyuge_dni', 'observaciones', 'tipo_socio', 'estado_civil', 'tipo_comprador'] as const;
-const CAMPOS_FECHA = ['fecha_nacimiento', 'dni_caducidad', 'fecha_pago_3_meses', 'inicio_cuotas', 'separacion_fecha'] as const;
+// fecha_pago_3_meses ya no se edita: se calcula al emitir (fecha de firma + 3 meses)
+const CAMPOS_FECHA = ['fecha_nacimiento', 'dni_caducidad', 'inicio_cuotas', 'separacion_fecha'] as const;
 const CAMPOS_NUM = ['aporte', 'descuento', 'pago_anticipado', 'contrato_10', 'pago_3_meses'] as const;
 const CAMPOS_BOOL = ['copia_dni', 'dni_no_caduca'] as const;
 const FIRMA_BOOL = ['anexo_enviado', 'anexo_firmado', 'programado', 'contrato_firmado'] as const;
@@ -173,8 +175,8 @@ function aLocalInput(iso: string | null) {
 function nuevoSocio(): Socio {
   const max = socios.reduce((m, s) => Math.max(m, s.n_orden), 0);
   return {
-    id: '', n_orden: max + 1, tipo_socio: null, item: null, nombre: '', dni: null, copia_dni: false, fecha_nacimiento: null,
-    dni_caducidad: null, dni_no_caduca: false, telefono: null, email: null, direccion: null, estado_civil: null,
+    id: '', n_orden: max + 1, tipo_socio: 'COMPRADOR', item: null, nombre: '', dni: null, copia_dni: false, fecha_nacimiento: null,
+    dni_caducidad: null, dni_no_caduca: false, telefono: null, direccion: null, estado_civil: null,
     conyuge_nombre: null, conyuge_dni: null, ciudad: 'LIMA', distrito: null, rubro: null, mercado_actual: null,
     tipo_comprador: 'COMERCIANTE', fecha_registro: new Date().toISOString().slice(0, 10), aporte: 0, descuento: 0,
     pago_anticipado: 0, contrato_10: 0, pago_3_meses: 0, fecha_pago_3_meses: null, n_cuotas: 60, inicio_cuotas: null,
@@ -185,8 +187,8 @@ function nuevoSocio(): Socio {
 function abrirFicha(s: Socio) {
   actual = structuredClone(s);
   locEdit = s.locales.map(l => ({ codigo: l.codigo, precio: l.precio, ubicacion: l.ubicacion }));
-  $('f-titulo').textContent = s.id ? s.nombre : 'Nuevo socio';
-  $('f-sub').textContent = s.id ? `N° ${s.n_orden} · Tipo ${s.tipo_socio || '—'} · ${s.tipo_comprador}` : 'Completa los datos y guarda.';
+  $('f-titulo').textContent = s.id ? s.nombre : 'Nuevo comprador';
+  $('f-sub').textContent = s.id ? `N° ${s.n_orden} · ${etiquetaTipo(s.tipo_socio)} · ${s.tipo_comprador}` : 'Completa los datos y guarda.';
   campo('n_orden').value = String(s.n_orden);
   for (const k of CAMPOS_TEXTO) campo(k).value = (s as any)[k] ?? '';
   for (const k of CAMPOS_FECHA) campo(k).value = ((s as any)[k] || '').slice(0, 10);
@@ -198,7 +200,7 @@ function abrirFicha(s: Socio) {
   campo('cita_nota').value = s.firmas.cita_nota || '';
   campo('letras_pendientes').value = s.firmas.letras_pendientes || '';
   for (const el of Array.from(form().querySelectorAll<HTMLInputElement>('.drawer-body input, .drawer-body select, .drawer-body textarea'))) el.disabled = !editor;
-  show('f-guardar', editor); show('f-add-local', editor);
+  show('f-guardar', editor); show('f-add-local', editor); show('f-eliminar', editor && !!s.id);
   $('f-msg').textContent = editor ? '' : 'Solo lectura: únicamente el superadministrador puede modificar.';
   show('f-crono', false);
   renderLocales(); actualizarCalculos(); toggleConyuge(); mostrarAlertas();
@@ -283,14 +285,14 @@ function leerDatos(): DatosSocio {
     nombre: (up('nombre') || '').replace(/\s+/g, ' '), dni: up('dni')?.replace(/[^0-9A-Z]/g, '') || null,
     copia_dni: (campo('copia_dni') as HTMLInputElement).checked, fecha_nacimiento: t('fecha_nacimiento'),
     dni_caducidad: t('dni_caducidad'), dni_no_caduca: (campo('dni_no_caduca') as HTMLInputElement).checked,
-    telefono: t('telefono')?.replace(/[^\d+]/g, '') || null, email: t('email')?.toLowerCase() ?? null,
+    telefono: t('telefono')?.replace(/[^\d+]/g, '') || null,
     direccion: up('direccion'), estado_civil: t('estado_civil'), conyuge_nombre: up('conyuge_nombre'),
     conyuge_dni: up('conyuge_dni')?.replace(/[^0-9A-Z]/g, '') || null, ciudad: up('ciudad'), distrito: up('distrito'),
     rubro: up('rubro'), mercado_actual: up('mercado_actual'), tipo_comprador: (t('tipo_comprador') as any) || 'COMERCIANTE',
     fecha_registro: actual?.fecha_registro ?? null, aporte: Number(campo('aporte').value) || 0,
     descuento: Number(campo('descuento').value) || 0, pago_anticipado: Number(campo('pago_anticipado').value) || 0,
     contrato_10: Number(campo('contrato_10').value) || 0, pago_3_meses: Number(campo('pago_3_meses').value) || 0,
-    fecha_pago_3_meses: t('fecha_pago_3_meses'), n_cuotas: Number(campo('n_cuotas').value) || null,
+    fecha_pago_3_meses: actual?.fecha_pago_3_meses ?? null, n_cuotas: Number(campo('n_cuotas').value) || null,
     inicio_cuotas: t('inicio_cuotas'), separacion_monto: actual?.separacion_monto ?? null,
     separacion_fecha: t('separacion_fecha'), observaciones: t('observaciones'),
   };
@@ -346,7 +348,7 @@ async function guardar() {
     const i = socios.findIndex(s => s.id === id);
     if (i >= 0) socios[i] = fresco; else socios.push(fresco);
     socios.sort((a, b) => a.n_orden - b.n_orden);
-    render(); cerrarFicha(); toast(`Socio N° ${fresco.n_orden} guardado`);
+    render(); cerrarFicha(); toast(`N° ${fresco.n_orden} guardado`);
   } catch (e: any) {
     if (e instanceof ConflictoError && actual.id) {
       const fresco = await repo.recargarSocio(actual.id, coefs, puestos);
@@ -355,6 +357,53 @@ async function guardar() {
     }
     $('f-msg').textContent = '⚠ ' + (e?.message || e);
   } finally { btn.disabled = false; }
+}
+
+// ------------------------------------------------------------------ eliminar (doble confirmacion)
+let elimPaso = 1;
+function abrirEliminar() {
+  if (!actual?.id || !editor) return;
+  elimPaso = 1;
+  $('elim-quien').textContent = `N° ${actual.n_orden} · ${actual.nombre} · ${etiquetaTipo(actual.tipo_socio)}`
+    + (actual.locales.length ? ` · locales ${actual.locales.map(l => l.codigo).join(', ')}` : '');
+  $('elim-n').textContent = String(actual.n_orden);
+  if (actual.firmas.contrato_firmado) $('elim-quien').textContent += ' · ⚠ YA FIRMÓ EL CONTRATO';
+  $<HTMLTextAreaElement>('elim-motivo').value = ''; $<HTMLInputElement>('elim-confirma').value = '';
+  show('elim-paso1'); show('elim-paso2', false); err('elim-err', null);
+  $('elim-ok').textContent = 'Continuar';
+  show('elim'); $('elim-motivo').focus();
+}
+async function confirmarEliminar() {
+  if (!actual?.id) return;
+  const motivo = $<HTMLTextAreaElement>('elim-motivo').value.trim();
+  if (elimPaso === 1) {
+    if (motivo.length < 5) return err('elim-err', 'Escribe el motivo (se guarda en el historial).');
+    elimPaso = 2; err('elim-err', null);
+    show('elim-paso1', false); show('elim-paso2'); $('elim-ok').textContent = 'Eliminar definitivamente';
+    $('elim-confirma').focus(); return;
+  }
+  const conf = $<HTMLInputElement>('elim-confirma').value.trim();
+  if (conf !== String(actual.n_orden)) return err('elim-err', 'El N° de orden no coincide.');
+  const btn = $<HTMLButtonElement>('elim-ok'); btn.disabled = true;
+  try {
+    await repo.eliminarSocio(actual.id, actual.version, motivo, conf);
+    const n = actual.n_orden;
+    socios = socios.filter(s => s.id !== actual!.id);
+    show('elim', false); cerrarFicha(); render(); toast(`N° ${n} eliminado (copia guardada en Eliminados)`);
+  } catch (e: any) {
+    err('elim-err', e?.message || String(e));
+  } finally { btn.disabled = false; }
+}
+async function abrirEliminados() {
+  show('elims'); $('elims-list').innerHTML = '<li>Cargando…</li>';
+  try {
+    const l = await repo.eliminados();
+    $('elims-list').innerHTML = l.map(e => {
+      const c = e.copia || {}, loc = (c.locales || []).map((x: any) => x.codigo).join(', ');
+      return `<li><time>${new Date(e.eliminado_en).toLocaleString('es-PE')}</time><b>N° ${e.n_orden} · ${esc(e.nombre)}</b> · ${esc(etiquetaTipo(c.tipo_socio))}
+        <span class="diff">Motivo: ${esc(e.motivo)}<br>DNI ${esc(c.dni || '—')} · locales: ${esc(loc || '—')}</span></li>`;
+    }).join('') || '<li style="color:var(--faint)">No hay eliminados.</li>';
+  } catch (e: any) { $('elims-list').innerHTML = `<li>No se pudo cargar: ${esc(e?.message)}</li>`; }
 }
 
 // ------------------------------------------------------------------ historial
@@ -475,7 +524,7 @@ $('btn-export').addEventListener('click', exportar);
 form().addEventListener('submit', e => { e.preventDefault(); guardar(); });
 form().querySelectorAll('[data-cerrar]').forEach(b => b.addEventListener('click', cerrarFicha));
 $('ficha').addEventListener('click', e => { if (e.target === $('ficha')) cerrarFicha(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('params').hidden) show('params', false); else if (!$('ficha').hidden) cerrarFicha(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('elim').hidden) show('elim', false); else if (!$('elims').hidden) show('elims', false); else if (!$('params').hidden) show('params', false); else if (!$('ficha').hidden) cerrarFicha(); } });
 form().addEventListener('input', e => {
   const t = e.target as HTMLInputElement;
   if (t.name === 'estado_civil') toggleConyuge();
@@ -512,6 +561,12 @@ $('f-ver-crono').addEventListener('click', () => {
 });
 
 $('btn-params').addEventListener('click', abrirParametros);
+$('f-eliminar').addEventListener('click', abrirEliminar);
+$('elim-form').addEventListener('submit', e => { e.preventDefault(); confirmarEliminar(); });
+$('elim-cancel').addEventListener('click', () => show('elim', false));
+$('elim-form').addEventListener('input', () => err('elim-err', null));
+$('btn-eliminados').addEventListener('click', abrirEliminados);
+$('elims-close').addEventListener('click', () => show('elims', false));
 $('params-cancel').addEventListener('click', () => show('params', false));
 $('params-form').addEventListener('submit', e => { e.preventDefault(); guardarParametros(); });
 

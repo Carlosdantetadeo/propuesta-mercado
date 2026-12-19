@@ -35,6 +35,8 @@ OUT = Path('supabase/privado/plantillas')
 # reales: se leen de supabase/privado/datos_privados.json (fuera de git, repo publico).
 _EJ = json.loads(Path('supabase/privado/datos_privados.json').read_text(encoding='utf8'))['ejemplo_plantillas']
 EJ_NOMBRE, EJ_DNI, EJ_DIR, EJ_TEL = _EJ['nombre'], _EJ['dni'], _EJ['direccion'], _EJ['telefono']
+# Directora que firma en los Word oficiales: pasa a ser el director que elige el asesor.
+_DIR = json.loads(Path('supabase/privado/datos_privados.json').read_text(encoding='utf8'))['directora_plantilla']
 
 
 def un_archivo(patron):
@@ -159,6 +161,20 @@ def firma_conyuge_despues(p_dni, linea_puntos):
         ancla = n
 
 
+# ---------------------------------------------------------------- director firmante
+def director(root):
+    """La directora fija de los Word pasa a ser el director elegido (socios N° 2 a 8)."""
+    n = reemplazar(root, f'y su Directora señora {_DIR["nombre_titulo"]}, identificado con DNI Nº {_DIR["dni"]}',
+                   'y su {director_cargo} {director_trato} {director_nombre_titulo}, identificado con DNI Nº {director_dni}', None)
+    n += reemplazar(root, _DIR['nombre'], '{director_nombre}', None)
+    n += reemplazar(root, _DIR['nombre_titulo'], '{director_nombre_titulo}', None)
+    n += reemplazar(root, _DIR['dni'], '{director_dni}', None)
+    reemplazar(root, 'Directora', '{director_cargo}', None, donde=lambda p: '{director_dni}' in texto(p))
+    resto = [x for x in (_DIR['nombre'], _DIR['nombre_titulo'], _DIR['dni']) if x in etree.tostring(root, encoding='unicode')]
+    if n == 0 or resto:
+        sys.exit(f'Director: reemplazo incompleto ({n}, quedan {resto})')
+
+
 # ---------------------------------------------------------------- comun
 def comprador(root, esperado_intro):
     """Frase de identificacion del comprador (incluye al conyuge si corresponde)."""
@@ -247,6 +263,7 @@ def contrato(root):
         sys.exit(f'Contrato: firmas inesperadas (nombre {n}, dni {d})')
     principal = next(p for p in parrafos_hoja(root) if not en_tabla(p) and not en_caja(p) and texto(p).strip() == 'DNI {dni}')
     firma_conyuge_despues(principal, '………………………………….')
+    director(root)
     sin_datos(root)
 
 
@@ -274,6 +291,7 @@ def constancia(root):
     reemplazar(root, 'Lima, 01 de Agosto de 2026.', 'Lima, {fecha_constancia}.', 1)
     reemplazar(root, EJ_NOMBRE, '{nombre}', 1)
     reemplazar(root, f'DNI No. {EJ_DNI}', 'DNI No. {dni}', 1)
+    director(root)
     sin_datos(root)
 
 
@@ -285,6 +303,7 @@ def reglamento(root):
     d = reemplazar(root, f'DNI {EJ_DNI}', 'DNI {dni}', None)
     if n < 3 or n != d:
         sys.exit(f'Reglamento: firmas inesperadas (nombre {n}, dni {d})')
+    director(root)
     sin_datos(root)
 
 

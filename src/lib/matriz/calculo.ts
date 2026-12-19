@@ -3,7 +3,11 @@
 // vez replican el Excel "SIMULADOR ACTUALIZADO"): sistema frances, TEM=(1+TEA)^(1/12)-1,
 // cuota = PMT + monto*desgravamen + portes.
 
-export type TipoSocio = 'A' | 'B' | 'C';
+// Ya no entran socios nuevos: los que llegan ahora son COMPRADORES (misma matriz, 4a categoria).
+export type TipoSocio = 'A' | 'B' | 'C' | 'COMPRADOR';
+export const TIPOS: TipoSocio[] = ['A', 'B', 'C', 'COMPRADOR'];
+/** 'A' -> 'Socio A'; 'COMPRADOR' -> 'Comprador'. */
+export const etiquetaTipo = (t: string | null | undefined) => (!t ? 'Sin tipo' : t === 'COMPRADOR' ? 'Comprador' : `Socio ${t}`);
 
 export type Local = {
   orden: number;
@@ -37,7 +41,6 @@ export type Socio = {
   dni_caducidad: string | null;
   dni_no_caduca: boolean;
   telefono: string | null;
-  email: string | null;
   direccion: string | null;
   estado_civil: string | null;
   conyuge_nombre: string | null;
@@ -195,7 +198,7 @@ export function alertas(s: Socio, p: Parametros, hoyISO = new Date().toISOString
   if (!s.estado_civil) a.push('Falta estado civil');
   if ((s.estado_civil === 'CASADO' || s.estado_civil === 'CASADA') && (!s.conyuge_nombre || !dniValido(s.conyuge_dni)))
     a.push('Casado/a: faltan datos del cónyuge');
-  if (!s.tipo_socio) a.push('Sin tipo de socio (A, B o C)');
+  if (!s.tipo_socio) a.push('Sin tipo (socio A, B, C o comprador)');
   if (!s.locales.length) a.push('Sin locales asignados');
   if (s.locales.some(l => !l.precio)) a.push('Local con precio 0');
   if (s.locales.some(l => l.coeficiente == null)) a.push('Local sin coeficiente (área sin regla)');

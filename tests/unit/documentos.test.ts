@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import Docxtemplater from 'docxtemplater';
 import PizZip from 'pizzip';
-import { datosPlantilla, enLetras, faltantes } from '../../src/lib/documentos/datos';
+import { datosPlantilla, enLetras, faltantes, fechaLimite20, sumarMeses, type Director } from '../../src/lib/documentos/datos';
 import { firmasVacias, type Parametros, type Socio } from '../../src/lib/matriz/calculo';
 
 const P = { tea: 0.17, desgravamen_mensual: 0.0005, portes_mensual: 10, moneda: 'DÓLARES AMERICANOS', banco: 'BANCO',
@@ -49,6 +49,22 @@ test('datos del documento: comprador, conyuge, constancia y totales coherentes',
   assert.equal(c.hay_conyuge, true);
 });
 
+const DIRECTOR: Director = { id: 'd1', nombre: 'APELLIDO PRUEBA NOMBRE', dni: '11112222', cargo: 'Directora' };
+
+test('fecha limite del 20%: firma + 3 meses (fin de mes si no existe el dia)', () => {
+  assert.equal(fechaLimite20('2026-12-17'), '2027-03-17');
+  assert.equal(sumarMeses('2026-11-30', 3), '2027-02-28');
+  assert.equal(sumarMeses('2027-11-30', 3), '2028-02-29');
+  assert.equal(datosPlantilla(socio(), P, '2026-12-17').fecha_pago_3_meses, '17/03/2027');
+});
+
+test('director elegido: nombre, DNI, cargo y trato', () => {
+  const d = datosPlantilla(socio(), P, '2026-12-17', DIRECTOR);
+  assert.deepEqual([d.director_nombre, d.director_nombre_titulo, d.director_dni, d.director_cargo, d.director_trato],
+    ['APELLIDO PRUEBA NOMBRE', 'Apellido Prueba Nombre', '11112222', 'Directora', 'señora']);
+  assert.equal(datosPlantilla(socio(), P, '2026-12-17', { ...DIRECTOR, cargo: 'Director' }).director_trato, 'señor');
+});
+
 test('faltantes bloquean documentos incompletos', () => {
   assert.deepEqual(faltantes('contrato', socio(), P), []);
   assert.ok(faltantes('contrato', socio({ estado_civil: 'CASADA' }), P).some(f => f.includes('cónyuge')));
@@ -65,11 +81,13 @@ for (const archivo of ['contrato.docx', 'anexo-i.docx', 'constancia.docx', 'regl
   test(`plantilla ${archivo} se llena completa`, { skip: !existsSync(DIR + archivo) && 'plantillas no disponibles' }, () => {
     for (const s of [socio(), socio({ estado_civil: 'CASADO', conyuge_nombre: 'CONYUGE DE PRUEBA', conyuge_dni: '87654321' })]) {
       const doc = new Docxtemplater(new PizZip(readFileSync(DIR + archivo)), { paragraphLoop: true, linebreaks: true, nullGetter: () => '' });
-      doc.render(datosPlantilla(s, P, '2026-12-17'));
+      doc.render(datosPlantilla(s, P, '2026-12-17', DIRECTOR));
       const xml = doc.getZip().file('word/document.xml')!.asText();
       const txt = xml.replace(/<[^>]+>/g, '');
       assert.ok(!/[{}]/.test(txt), 'quedó un {campo} sin llenar');
       assert.ok(txt.includes('PERSONA DE PRUEBA'));
+      assert.ok(txt.includes('APELLIDO PRUEBA NOMBRE') || txt.includes('Apellido Prueba Nombre'), 'falta el director elegido');
+      assert.ok(txt.includes('11112222'), 'falta el DNI del director');
       if (archivo === 'contrato.docx') {
         assert.equal(txt.includes('CONYUGE DE PRUEBA'), !!s.conyuge_nombre);
         assert.ok(txt.includes('0.098%') && !txt.includes('0.98%'));
