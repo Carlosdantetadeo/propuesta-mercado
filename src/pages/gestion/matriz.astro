@@ -142,6 +142,10 @@ import '../../styles/admin.css';
             <label class="f w2">Nombre del cónyuge (firma el contrato)<input name="conyuge_nombre" maxlength="200" /></label>
             <label class="f">DNI del cónyuge<input name="conyuge_dni" maxlength="12" /></label>
           </div>
+          <div id="f-cocomprador" class="grid" style="margin-top:12px;padding-top:12px;border-top:1px dashed var(--line)" hidden>
+            <label class="f w2">Co-comprador (compra junto, no es cónyuge; firma el contrato)<input name="cocomprador_nombre" maxlength="200" /></label>
+            <label class="f">DNI del co-comprador<input name="cocomprador_dni" maxlength="12" /></label>
+          </div>
         </section>
 
         <section class="sec">
@@ -160,9 +164,10 @@ import '../../styles/admin.css';
             <label class="f">Aporte / separación ($)<input name="aporte" type="number" min="0" step="0.01" /></label>
             <label class="f">Descuento ($)<input name="descuento" type="number" min="0" step="0.01" /></label>
             <label class="f">Pago anticipado ($)<input name="pago_anticipado" type="number" min="0" step="0.01" /></label>
-            <label class="f">10% a la firma del contrato ($)<input name="contrato_10" type="number" min="0" step="0.01" /></label>
-            <label class="f">10% en máx. 3 meses ($)<input name="pago_3_meses" type="number" min="0" step="0.01" /></label>
-            <p class="f hint-calc">Fecha límite del 2.º 10%: <b>se calcula sola</b> al emitir el contrato (fecha de firma + 3 meses).</p>
+            <label class="f">Forma de pago<select name="forma_pago"><option value="CUOTAS">En cuotas</option><option value="CONTADO">Al contado</option></select></label>
+            <label class="f"><span id="lbl-contrato">10% a la firma del contrato ($)</span><input name="contrato_10" type="number" min="0" step="0.01" /></label>
+            <label class="f"><span id="lbl-3meses">10% en máx. 3 meses ($)</span><input name="pago_3_meses" type="number" min="0" step="0.01" /></label>
+            <p class="f hint-calc">Fecha límite del 2.º pago: <b>se calcula sola</b> al emitir el contrato (fecha de firma + 3 meses).</p>
             <label class="f">N° de cuotas<select name="n_cuotas"><option value="">—</option><option>12</option><option>24</option><option>36</option><option>48</option><option>60</option><option>72</option></select></label>
             <label class="f">Inicio de cuotas<input name="inicio_cuotas" type="date" /></label>
             <label class="f">Fecha de separación<input name="separacion_fecha" type="date" /></label>
@@ -217,7 +222,7 @@ import '../../styles/admin.css';
       </div>
       <div id="elim-paso2" hidden>
         <p class="elim-aviso">Segunda confirmación: escribe el <b>N° de orden</b> <b id="elim-n"></b> para eliminar definitivamente.</p>
-        <label class="f">N° de orden<input id="elim-confirma" inputmode="numeric" autocomplete="off" /></label>
+        <label class="f">N° de orden<input id="elim-confirma" autocomplete="off" /></label>
       </div>
       <p id="elim-err" class="err" hidden></p>
       <div class="foot"><button type="button" class="btn" id="elim-cancel">Cancelar</button><button type="submit" class="btn red" id="elim-ok">Continuar</button></div>

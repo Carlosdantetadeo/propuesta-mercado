@@ -49,6 +49,7 @@ before(async () => {
   await db.exec(await readFile('supabase/migrations/202612180002_documentos.sql', 'utf8'));
   await db.exec(await readFile('supabase/migrations/202612180003_firmas.sql', 'utf8'));
   await db.exec(await readFile('supabase/migrations/202612190001_matriz_ajustes.sql', 'utf8'));
+  await db.exec(await readFile('supabase/migrations/202612200001_compradores.sql', 'utf8'));
   U.lector = '40000000-0000-4000-8000-000000000004';
   for (const [k, uid] of Object.entries(U)) {
     await db.query('insert into auth.users values($1)', [uid]);
@@ -279,12 +280,12 @@ test('director: solo socios N° 2 a 8, cargo por estado civil, y queda registrad
 
 test('eliminar: solo el editor, con motivo y N° de orden; deja copia completa', async () => {
   const v = (await db.query('select version from socios where id=$1', [S3])).rows[0].version;
-  await rejects(as('asesor', "select matriz_eliminar_socio($1,$2,'desistio de la compra','200')", [S3, v], false), /Solo el editor/);
-  await rejects(as('editor', "select matriz_eliminar_socio($1,$2,'desistio de la compra','200')", [S3, v], false), /Solo el editor/); // sin 2FA
-  await rejects(as('editor', "select matriz_eliminar_socio($1,$2,'x','200')", [S3, v]), /motivo/);
-  await rejects(as('editor', "select matriz_eliminar_socio($1,$2,'desistio de la compra','201')", [S3, v]), /no coincide/);
-  await rejects(as('editor', "select matriz_eliminar_socio($1,$2,'desistio de la compra','200')", [S3, v - 1]), /otra sesión/);
-  await as('editor', "select matriz_eliminar_socio($1,$2,'desistio de la compra','200')", [S3, v]);
+  await rejects(as('asesor', "select matriz_eliminar_socio($1,$2,'desistio de la compra','200-C')", [S3, v], false), /Solo el editor/);
+  await rejects(as('editor', "select matriz_eliminar_socio($1,$2,'desistio de la compra','200-C')", [S3, v], false), /Solo el editor/); // sin 2FA
+  await rejects(as('editor', "select matriz_eliminar_socio($1,$2,'x','200-C')", [S3, v]), /motivo/);
+  await rejects(as('editor', "select matriz_eliminar_socio($1,$2,'desistio de la compra','200')", [S3, v]), /no coincide/); // es comprador: 200-C
+  await rejects(as('editor', "select matriz_eliminar_socio($1,$2,'desistio de la compra','200-C')", [S3, v - 1]), /otra sesión/);
+  await as('editor', "select matriz_eliminar_socio($1,$2,'desistio de la compra','200-c')", [S3, v]);
   assert.equal((await db.query('select count(*)::int c from socios where id=$1', [S3])).rows[0].c, 0);
   const e = (await as('editor', 'select * from socios_eliminados')).rows;
   assert.equal(e.length, 1);
@@ -295,4 +296,40 @@ test('eliminar: solo el editor, con motivo y N° de orden; deja copia completa',
   assert.equal((await as('asesor', 'select * from socios_eliminados', [], false)).rows.length, 0);
   await rejects(as('editor', 'delete from socios_eliminados'), /permission denied/);
   await rejects(as('editor', "update socios_eliminados set motivo='otro motivo'"), /permission denied/);
+});
+
+// ------------------------------------------------------------------ compradores 2026-12-20
+const C1 = '50000000-0000-4000-8000-000000000101';
+const C2 = '50000000-0000-4000-8000-000000000102';
+
+test('compradores: numeracion propia (1-C no choca con el socio N° 1), pero no se repite entre compradores', async () => {
+  await db.query(`insert into socios(id,n_orden,tipo_socio,nombre,dni) values ('50000000-0000-4000-8000-000000000011',1,'A','SOCIO NUMERO UNO','40000011')`);
+  await as('editor', `insert into socios(id,n_orden,tipo_socio,nombre,dni,forma_pago,descuento,contrato_10,pago_3_meses)
+    values ('${C1}',1,'COMPRADOR','COMPRADOR CONTADO','46000001','CONTADO',0,0,0)`);
+  await rejects(as('editor', "insert into socios(n_orden,tipo_socio,nombre) values (1,'COMPRADOR','OTRO UNO')"), /socios_n_orden_por_grupo/);
+  await rejects(as('editor', "insert into socios(n_orden,tipo_socio,nombre) values (1,'B','OTRO SOCIO UNO')"), /socios_n_orden_por_grupo/);
+});
+
+test('compradores: co-comprador (no ambos con conyuge) y contado sin cuota', async () => {
+  await as('editor', `insert into socios(id,n_orden,tipo_socio,nombre,dni,cocomprador_nombre,cocomprador_dni,n_cuotas)
+    values ('${C2}',2,'COMPRADOR','COMPRADORA DOS','46000002','COCOMPRADOR DOS','46000003',60)`);
+  await rejects(as('editor', "update socios set conyuge_nombre='CONYUGE X' where id=$1", [C2]), /socios_un_segundo_firmante/);
+  await rejects(as('editor', "update socios set cocomprador_dni='12' where id=$1", [C2]), /check/);
+  await db.query(`insert into puestos(codigo,area) values ('A-900',9)`);
+  await db.query(`insert into socio_locales(socio_id,orden,puesto_codigo,precio) values ('${C1}',1,'A-900',71000)`);
+  await as('editor', 'update socios set descuento=10650, pago_anticipado=1000, contrato_10=13200, pago_3_meses=14200 where id=$1', [C1]);
+  const v = (await as('editor', 'select forma_pago, monto_financiar, cuota_mensual from matriz_socios where id=$1', [C1])).rows[0];
+  assert.deepEqual([v.forma_pago, Number(v.monto_financiar), Number(v.cuota_mensual)], ['CONTADO', 31950, 0]);
+  await rejects(as('editor', "update socios set forma_pago='OTRA' where id=$1", [C1]), /check/);
+});
+
+test('compradores: busqueda por 1-C, nunca son director', async () => {
+  const r = (await as('asesor', "select n_orden, tipo_socio, tiene_conyuge from documentos_buscar('2-C')", [], false)).rows;
+  assert.deepEqual(r.map(x => [x.n_orden, x.tipo_socio, x.tiene_conyuge]), [[2, 'COMPRADOR', true]]);
+  assert.ok((await as('asesor', "select * from documentos_buscar('COCOMPRADOR DOS')", [], false)).rows.length === 1);
+  const todos = (await as('asesor', "select n_orden, tipo_socio from documentos_buscar('')", [], false)).rows;
+  assert.equal(todos.at(-1).tipo_socio, 'COMPRADOR'); // compradores al final
+  const dirs = (await as('asesor', 'select n_orden from documentos_directores()', [], false)).rows.map(x => x.n_orden);
+  assert.deepEqual(dirs, [2]); // el comprador 2-C no aparece
+  await rejects(as('asesor', "select documento_registrar($1, array['contrato'], 'pdf', null, $2)", [S1, C2], false), /N° 2 a 8/);
 });

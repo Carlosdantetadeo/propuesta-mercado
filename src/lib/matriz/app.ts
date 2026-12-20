@@ -4,7 +4,7 @@
 import { supabase } from '../supabase';
 import { volverA } from '../gestion/acceso';
 import {
-  alertas, cronograma, ESTADOS_CIVILES, ETAPAS, etapa, etiquetaTipo, firmasVacias, resumen,
+  alertas, codigoOrden, cronograma, ESTADOS_CIVILES, ETAPAS, etapa, etiquetaTipo, firmasVacias, mismoGrupo, pctInicial, resumen,
   type Firmas, type Parametros, type Socio,
 } from './calculo';
 import { ConflictoError, DemoRepo, SupabaseRepo, type DatosSocio, type LocalInput, type MatrizRepo, type PuestoRef } from './repo';
@@ -87,7 +87,7 @@ async function entrar() {
   show('dash');
   try {
     const c = await repo.cargar();
-    socios = c.socios; params = c.params; coefs = c.coefs; editor = c.editor;
+    socios = c.socios.sort(porOrden); params = c.params; coefs = c.coefs; editor = c.editor;
     puestos = new Map(c.puestos.map(p => [p.codigo, p]));
     $('who').textContent = c.nombre + (editor ? ' · Editor' : ' · Solo lectura');
     $('who').className = editor ? 'badge-admin' : 'badge-ro';
@@ -116,12 +116,16 @@ function filtrados() {
     if (et && etapa(s.firmas) !== et) return false;
     if (soloPend && !alertas(s, params).length) return false;
     if (q) {
-      const hay = `${s.n_orden} ${s.nombre} ${s.dni || ''} ${s.locales.map(l => l.codigo).join(' ')}`.toUpperCase();
+      const hay = `${codigoOrden(s)} ${s.nombre} ${s.dni || ''} ${s.cocomprador_nombre || ''} ${s.cocomprador_dni || ''} ${s.locales.map(l => l.codigo).join(' ')}`.toUpperCase();
+      if (/^\d+(-C)?$/.test(q)) return codigoOrden(s) === q || (!q.endsWith('-C') && hay.split(' ').includes(q));
       if (!q.split(/\s+/).every(t => hay.includes(t))) return false;
     }
     return true;
   });
 }
+
+/** Primero socios (por N°), luego compradores (1-C, 2-C...). */
+const porOrden = (a: Socio, b: Socio) => (+(a.tipo_socio === 'COMPRADOR') - +(b.tipo_socio === 'COMPRADOR')) || a.n_orden - b.n_orden;
 
 function render() {
   const cnt = (f: (s: Socio) => boolean) => String(socios.filter(f).length);
@@ -138,12 +142,12 @@ function render() {
   $('rows').innerHTML = lista.map(s => {
     const r = resumen(s, params), al = alertas(s, params), ei = etapaIdx(s);
     return `<tr class="clic" data-id="${esc(s.id)}">
-      <td class="num n">${s.n_orden}</td>
+      <td class="num n">${codigoOrden(s)}</td>
       <td class="tipo-c">${s.tipo_socio ? `<span class="tipo ${s.tipo_socio}" title="${etiquetaTipo(s.tipo_socio)}">${s.tipo_socio === 'COMPRADOR' ? 'COMP' : s.tipo_socio}</span>` : '<span class="tipo x" title="Sin tipo">?</span>'}</td>
-      <td class="socio"><b>${esc(s.nombre)}</b><small>DNI ${esc(s.dni || '—')} · ${esc(s.distrito || '')}</small></td>
+      <td class="socio"><b>${esc(s.nombre)}${s.cocomprador_nombre ? ` y ${esc(s.cocomprador_nombre)}` : ''}</b><small>DNI ${esc(s.dni || '—')} · ${esc(s.distrito || '')}</small></td>
       <td class="loc"><div class="chips">${s.locales.map(l => `<span class="chip">${esc(l.codigo)}</span>`).join('') || '<span style="color:var(--faint)">—</span>'}</div></td>
       <td class="num fin-c">${usd0(r.precio_final)}</td>
-      <td class="num cuota">${s.n_cuotas && r.cuota_mensual ? `${s.n_cuotas} × ${usd(r.cuota_mensual)}` : '—'}</td>
+      <td class="num cuota">${s.forma_pago === 'CONTADO' ? 'Contado' : s.n_cuotas && r.cuota_mensual ? `${s.n_cuotas} × ${usd(r.cuota_mensual)}` : '—'}</td>
       <td class="st"><div class="steps">${[1, 2, 3, 4].map(i => `<i class="${ei >= i ? 'on' : ''}"></i>`).join('')}<span>${esc(ETAPAS[ei].label)}</span></div></td>
       <td class="alc">${al.length ? `<span class="al" title="${esc(al.join(' · '))}">⚠ ${al.length}</span>` : '<span class="al ok">✓ Completo</span>'}</td>
     </tr>`;
@@ -158,7 +162,8 @@ const form = () => $<HTMLFormElement>('ficha-form');
 const campo = (name: string) => form().elements.namedItem(name) as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
 const CAMPOS_TEXTO = ['nombre', 'dni', 'telefono', 'direccion', 'distrito', 'ciudad', 'rubro', 'mercado_actual',
-  'conyuge_nombre', 'conyuge_dni', 'observaciones', 'tipo_socio', 'estado_civil', 'tipo_comprador'] as const;
+  'conyuge_nombre', 'conyuge_dni', 'cocomprador_nombre', 'cocomprador_dni', 'observaciones', 'tipo_socio', 'estado_civil',
+  'tipo_comprador', 'forma_pago'] as const;
 // fecha_pago_3_meses ya no se edita: se calcula al emitir (fecha de firma + 3 meses)
 const CAMPOS_FECHA = ['fecha_nacimiento', 'dni_caducidad', 'inicio_cuotas', 'separacion_fecha'] as const;
 const CAMPOS_NUM = ['aporte', 'descuento', 'pago_anticipado', 'contrato_10', 'pago_3_meses'] as const;
@@ -173,11 +178,12 @@ function aLocalInput(iso: string | null) {
 }
 
 function nuevoSocio(): Socio {
-  const max = socios.reduce((m, s) => Math.max(m, s.n_orden), 0);
+  // los compradores llevan numeracion propia (1-C, 2-C...)
+  const max = socios.filter(s => s.tipo_socio === 'COMPRADOR').reduce((m, s) => Math.max(m, s.n_orden), 0);
   return {
     id: '', n_orden: max + 1, tipo_socio: 'COMPRADOR', item: null, nombre: '', dni: null, copia_dni: false, fecha_nacimiento: null,
     dni_caducidad: null, dni_no_caduca: false, telefono: null, direccion: null, estado_civil: null,
-    conyuge_nombre: null, conyuge_dni: null, ciudad: 'LIMA', distrito: null, rubro: null, mercado_actual: null,
+    conyuge_nombre: null, conyuge_dni: null, cocomprador_nombre: null, cocomprador_dni: null, forma_pago: 'CUOTAS', ciudad: 'LIMA', distrito: null, rubro: null, mercado_actual: null,
     tipo_comprador: 'COMERCIANTE', fecha_registro: new Date().toISOString().slice(0, 10), aporte: 0, descuento: 0,
     pago_anticipado: 0, contrato_10: 0, pago_3_meses: 0, fecha_pago_3_meses: null, n_cuotas: 60, inicio_cuotas: null,
     separacion_monto: null, separacion_fecha: null, observaciones: null, version: 0, locales: [], firmas: firmasVacias(),
@@ -188,7 +194,7 @@ function abrirFicha(s: Socio) {
   actual = structuredClone(s);
   locEdit = s.locales.map(l => ({ codigo: l.codigo, precio: l.precio, ubicacion: l.ubicacion }));
   $('f-titulo').textContent = s.id ? s.nombre : 'Nuevo comprador';
-  $('f-sub').textContent = s.id ? `N° ${s.n_orden} · ${etiquetaTipo(s.tipo_socio)} · ${s.tipo_comprador}` : 'Completa los datos y guarda.';
+  $('f-sub').textContent = s.id ? `N° ${codigoOrden(s)} · ${etiquetaTipo(s.tipo_socio)} · ${s.tipo_comprador}${s.forma_pago === 'CONTADO' ? ' · al contado' : ''}` : 'Completa los datos y guarda.';
   campo('n_orden').value = String(s.n_orden);
   for (const k of CAMPOS_TEXTO) campo(k).value = (s as any)[k] ?? '';
   for (const k of CAMPOS_FECHA) campo(k).value = ((s as any)[k] || '').slice(0, 10);
@@ -214,6 +220,15 @@ function cerrarFicha() { show('ficha', false); actual = null; }
 function toggleConyuge() {
   const v = campo('estado_civil').value;
   show('f-conyuge', v === 'CASADO' || v === 'CASADA' || v === 'CONVIVIENTE' || !!campo('conyuge_nombre').value);
+  // co-comprador: solo compradores (o si ya tiene uno)
+  show('f-cocomprador', campo('tipo_socio').value === 'COMPRADOR' || !!campo('cocomprador_nombre').value);
+  // porcentajes iniciales y forma de pago segun categoria
+  const pct = pctInicial(campo('tipo_socio').value || null), contado = campo('forma_pago').value === 'CONTADO';
+  $('lbl-contrato').textContent = `${pct}% a la firma del contrato ($)`;
+  $('lbl-3meses').textContent = `${pct}% en máx. 3 meses ($)`;
+  for (const k of ['n_cuotas', 'inicio_cuotas']) (campo(k).closest('label') as HTMLElement).hidden = contado;
+  show('f-ver-crono', !contado);
+  if (contado) show('f-crono', false);
 }
 
 function duenoDe(codigo: string) {
@@ -224,7 +239,7 @@ function renderLocales() {
   $('f-locales').innerHTML = locEdit.map((l, i) => {
     const cod = l.codigo.trim().toUpperCase(), p = puestos.get(cod), dueno = cod ? duenoDe(cod) : undefined;
     const coef = p?.area != null ? coefs.get(p.area) ?? null : null;
-    const aviso = !cod ? '' : !p ? 'No existe en el inventario' : dueno ? `Ya es del socio N° ${dueno.n_orden}` : coef == null ? 'Área sin coeficiente' : '';
+    const aviso = !cod ? '' : !p ? 'No existe en el inventario' : dueno ? `Ya es del N° ${codigoOrden(dueno)}` : coef == null ? 'Área sin coeficiente' : '';
     return `<tr data-i="${i}">
       <td class="code"><input list="dl-puestos" data-k="codigo" value="${esc(l.codigo)}" placeholder="A-000" ${editor ? '' : 'disabled'} /></td>
       ${aviso ? `<td class="warn" colspan="3">⚠ ${esc(aviso)}</td>` : `<td class="ro">${esc(p?.rubro || '—')}</td><td class="ro num">${p?.area ?? '—'}</td><td class="ro num">${pct(coef)}</td>`}
@@ -242,16 +257,24 @@ function leerCondiciones() {
     locales: locEdit.map((l, i) => ({ orden: i + 1, codigo: l.codigo, area: null, coeficiente: null, rubro: null, ubicacion: l.ubicacion, precio: Number(l.precio) || 0 })),
     descuento: num('descuento'), pago_anticipado: num('pago_anticipado'), contrato_10: num('contrato_10'),
     pago_3_meses: num('pago_3_meses'), n_cuotas: Number(campo('n_cuotas').value) || null,
+    forma_pago: (campo('forma_pago').value === 'CONTADO' ? 'CONTADO' : 'CUOTAS') as 'CONTADO' | 'CUOTAS',
+    pct: pctInicial(campo('tipo_socio').value || null),
   };
 }
 
 function actualizarCalculos() {
   const c = leerCondiciones(), r = resumen(c, params);
   const fila = (label: string, v: number, cls = '') => `<div class="${cls}"><span>${label}</span><b>${usd(v)}</b></div>`;
-  $('f-fin').innerHTML = [
+  const base = [
     fila('Precio total (IGV inc.)', r.precio_total), fila('Descuento', -c.descuento),
     fila('Precio final', r.precio_final), fila('Pago anticipado', -c.pago_anticipado),
-    fila('Monto pendiente', r.monto_pendiente), fila('10% contrato + 10% en 3 meses', -(c.contrato_10 + c.pago_3_meses)),
+    fila('Monto pendiente', r.monto_pendiente)];
+  if (c.forma_pago === 'CONTADO') {
+    $('f-fin').innerHTML = [...base, fila(`Pago ${c.pct * 2}% a la firma del contrato`, -(c.contrato_10 + c.pago_3_meses)),
+      `<div class="big"><span>Pago final (al contado, sin cuotas)</span><b>${usd(r.monto_financiar)}</b></div>`].join('');
+    return;
+  }
+  $('f-fin').innerHTML = [...base, fila(`${c.pct}% contrato + ${c.pct}% en 3 meses`, -(c.contrato_10 + c.pago_3_meses)),
     fila('Monto a financiar', r.monto_financiar, r.monto_financiar < 0 ? 'neg' : ''), fila('Total en cuotas', r.total_cuotas),
     `<div class="big"><span>Cuota mensual ${c.n_cuotas ? `(${c.n_cuotas} cuotas · TEA ${(params.tea * 100).toFixed(2)}% + desgravamen + portes)` : ''}</span><b>${usd(r.cuota_mensual)}</b></div>`,
   ].join('');
@@ -287,7 +310,10 @@ function leerDatos(): DatosSocio {
     dni_caducidad: t('dni_caducidad'), dni_no_caduca: (campo('dni_no_caduca') as HTMLInputElement).checked,
     telefono: t('telefono')?.replace(/[^\d+]/g, '') || null,
     direccion: up('direccion'), estado_civil: t('estado_civil'), conyuge_nombre: up('conyuge_nombre'),
-    conyuge_dni: up('conyuge_dni')?.replace(/[^0-9A-Z]/g, '') || null, ciudad: up('ciudad'), distrito: up('distrito'),
+    conyuge_dni: up('conyuge_dni')?.replace(/[^0-9A-Z]/g, '') || null,
+    cocomprador_nombre: (up('cocomprador_nombre') || '').replace(/\s+/g, ' ') || null,
+    cocomprador_dni: up('cocomprador_dni')?.replace(/[^0-9A-Z]/g, '') || null,
+    forma_pago: t('forma_pago') === 'CONTADO' ? 'CONTADO' : 'CUOTAS', ciudad: up('ciudad'), distrito: up('distrito'),
     rubro: up('rubro'), mercado_actual: up('mercado_actual'), tipo_comprador: (t('tipo_comprador') as any) || 'COMERCIANTE',
     fecha_registro: actual?.fecha_registro ?? null, aporte: Number(campo('aporte').value) || 0,
     descuento: Number(campo('descuento').value) || 0, pago_anticipado: Number(campo('pago_anticipado').value) || 0,
@@ -311,7 +337,10 @@ function leerFirmas(): Firmas {
 
 function validar(d: DatosSocio): string | null {
   if (!d.n_orden || d.n_orden < 1) return 'El N° de orden es obligatorio.';
-  if (socios.some(s => s.n_orden === d.n_orden && s.id !== actual?.id)) return `Ya existe otro socio con el N° de orden ${d.n_orden}.`;
+  if (socios.some(s => s.n_orden === d.n_orden && mismoGrupo(s.tipo_socio, d.tipo_socio) && s.id !== actual?.id))
+    return `Ya existe el N° de orden ${codigoOrden(d)}.`;
+  if (d.cocomprador_dni && !/^\d{8}$/.test(d.cocomprador_dni) && !/^[A-Z0-9]{9,12}$/.test(d.cocomprador_dni)) return 'El DNI del co-comprador no es válido.';
+  if (d.cocomprador_nombre && d.conyuge_nombre) return 'Solo puede haber un segundo firmante: cónyuge o co-comprador, no ambos.';
   if (d.nombre.length < 3) return 'Escribe el nombre completo.';
   if (d.dni && !/^\d{8}$/.test(d.dni) && !/^[A-Z0-9]{9,12}$/.test(d.dni)) return 'El DNI debe tener 8 dígitos (o 9 a 12 caracteres si es carné de extranjería).';
   if (d.conyuge_dni && !/^\d{8}$/.test(d.conyuge_dni) && !/^[A-Z0-9]{9,12}$/.test(d.conyuge_dni)) return 'El DNI del cónyuge no es válido.';
@@ -320,7 +349,7 @@ function validar(d: DatosSocio): string | null {
   if (new Set(cods).size !== cods.length) return 'Hay un puesto repetido en los locales.';
   for (const c of cods) {
     if (!puestos.has(c)) return `El puesto ${c} no existe en el inventario de la app.`;
-    const d2 = duenoDe(c); if (d2) return `El puesto ${c} ya pertenece al socio N° ${d2.n_orden} (${d2.nombre}). Quítaselo primero.`;
+    const d2 = duenoDe(c); if (d2) return `El puesto ${c} ya pertenece al N° ${codigoOrden(d2)} (${d2.nombre}). Quítaselo primero.`;
   }
   return null;
 }
@@ -347,8 +376,8 @@ async function guardar() {
     const fresco = await repo.recargarSocio(id, coefs, puestos);
     const i = socios.findIndex(s => s.id === id);
     if (i >= 0) socios[i] = fresco; else socios.push(fresco);
-    socios.sort((a, b) => a.n_orden - b.n_orden);
-    render(); cerrarFicha(); toast(`N° ${fresco.n_orden} guardado`);
+    socios.sort(porOrden);
+    render(); cerrarFicha(); toast(`N° ${codigoOrden(fresco)} guardado`);
   } catch (e: any) {
     if (e instanceof ConflictoError && actual.id) {
       const fresco = await repo.recargarSocio(actual.id, coefs, puestos);
@@ -364,9 +393,9 @@ let elimPaso = 1;
 function abrirEliminar() {
   if (!actual?.id || !editor) return;
   elimPaso = 1;
-  $('elim-quien').textContent = `N° ${actual.n_orden} · ${actual.nombre} · ${etiquetaTipo(actual.tipo_socio)}`
+  $('elim-quien').textContent = `N° ${codigoOrden(actual)} · ${actual.nombre} · ${etiquetaTipo(actual.tipo_socio)}`
     + (actual.locales.length ? ` · locales ${actual.locales.map(l => l.codigo).join(', ')}` : '');
-  $('elim-n').textContent = String(actual.n_orden);
+  $('elim-n').textContent = codigoOrden(actual);
   if (actual.firmas.contrato_firmado) $('elim-quien').textContent += ' · ⚠ YA FIRMÓ EL CONTRATO';
   $<HTMLTextAreaElement>('elim-motivo').value = ''; $<HTMLInputElement>('elim-confirma').value = '';
   show('elim-paso1'); show('elim-paso2', false); err('elim-err', null);
@@ -383,11 +412,11 @@ async function confirmarEliminar() {
     $('elim-confirma').focus(); return;
   }
   const conf = $<HTMLInputElement>('elim-confirma').value.trim();
-  if (conf !== String(actual.n_orden)) return err('elim-err', 'El N° de orden no coincide.');
+  if (conf.toUpperCase() !== codigoOrden(actual)) return err('elim-err', 'El N° de orden no coincide.');
   const btn = $<HTMLButtonElement>('elim-ok'); btn.disabled = true;
   try {
     await repo.eliminarSocio(actual.id, actual.version, motivo, conf);
-    const n = actual.n_orden;
+    const n = codigoOrden(actual);
     socios = socios.filter(s => s.id !== actual!.id);
     show('elim', false); cerrarFicha(); render(); toast(`N° ${n} eliminado (copia guardada en Eliminados)`);
   } catch (e: any) {
@@ -400,7 +429,7 @@ async function abrirEliminados() {
     const l = await repo.eliminados();
     $('elims-list').innerHTML = l.map(e => {
       const c = e.copia || {}, loc = (c.locales || []).map((x: any) => x.codigo).join(', ');
-      return `<li><time>${new Date(e.eliminado_en).toLocaleString('es-PE')}</time><b>N° ${e.n_orden} · ${esc(e.nombre)}</b> · ${esc(etiquetaTipo(c.tipo_socio))}
+      return `<li><time>${new Date(e.eliminado_en).toLocaleString('es-PE')}</time><b>N° ${esc(codigoOrden({ n_orden: e.n_orden, tipo_socio: (e.copia || {}).tipo_socio ?? null }))} · ${esc(e.nombre)}</b> · ${esc(etiquetaTipo(c.tipo_socio))}
         <span class="diff">Motivo: ${esc(e.motivo)}<br>DNI ${esc(c.dni || '—')} · locales: ${esc(loc || '—')}</span></li>`;
     }).join('') || '<li style="color:var(--faint)">No hay eliminados.</li>';
   } catch (e: any) { $('elims-list').innerHTML = `<li>No se pudo cargar: ${esc(e?.message)}</li>`; }
@@ -473,11 +502,13 @@ async function guardarParametros() {
 function exportar() {
   const celda = (v: unknown) => { const s = String(v ?? ''); return /[",;\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   const cab = ['N° orden', 'Tipo', 'Nombre', 'DNI', 'Teléfono', 'Dirección', 'Distrito', 'Estado civil', 'Cónyuge', 'DNI cónyuge',
+    'Co-comprador', 'DNI co-comprador', 'Forma de pago',
     'Rubro', 'Locales', 'Precio total', 'Descuento', 'Precio final', 'Pago anticipado', 'Contrato 10%', '10% 3 meses',
     'Monto a financiar', 'N° cuotas', 'Inicio cuotas', 'Cuota mensual', 'Etapa', 'Pendientes'];
   const filas = filtrados().map(s => {
     const r = resumen(s, params);
-    return [s.n_orden, s.tipo_socio, s.nombre, s.dni, s.telefono, s.direccion, s.distrito, s.estado_civil, s.conyuge_nombre, s.conyuge_dni,
+    return [codigoOrden(s), s.tipo_socio, s.nombre, s.dni, s.telefono, s.direccion, s.distrito, s.estado_civil, s.conyuge_nombre, s.conyuge_dni,
+      s.cocomprador_nombre, s.cocomprador_dni, s.forma_pago,
       s.rubro, s.locales.map(l => l.codigo).join(' / '), r.precio_total, s.descuento, r.precio_final, s.pago_anticipado, s.contrato_10,
       s.pago_3_meses, r.monto_financiar, s.n_cuotas, s.inicio_cuotas, r.cuota_mensual, ETAPAS[etapaIdx(s)].label, alertas(s, params).join(' · ')];
   });
@@ -527,10 +558,10 @@ $('ficha').addEventListener('click', e => { if (e.target === $('ficha')) cerrarF
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('elim').hidden) show('elim', false); else if (!$('elims').hidden) show('elims', false); else if (!$('params').hidden) show('params', false); else if (!$('ficha').hidden) cerrarFicha(); } });
 form().addEventListener('input', e => {
   const t = e.target as HTMLInputElement;
-  if (t.name === 'estado_civil') toggleConyuge();
+  if (['estado_civil', 'tipo_socio', 'forma_pago', 'cocomprador_nombre'].includes(t.name)) toggleConyuge();
   actualizarCalculos(); mostrarAlertas();
 });
-form().addEventListener('change', e => { if ((e.target as HTMLElement).getAttribute('name') === 'estado_civil') toggleConyuge(); });
+form().addEventListener('change', e => { if (['estado_civil', 'tipo_socio', 'forma_pago'].includes((e.target as HTMLElement).getAttribute('name') || '')) { toggleConyuge(); actualizarCalculos(); } });
 $('f-locales').addEventListener('input', e => {
   const t = e.target as HTMLInputElement, i = Number(t.closest('tr')?.getAttribute('data-i')), k = t.dataset.k as keyof LocalInput;
   if (!locEdit[i] || !k) return;

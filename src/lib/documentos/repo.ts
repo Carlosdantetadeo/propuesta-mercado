@@ -3,6 +3,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Parametros, Socio } from '../matriz/calculo';
 import { DemoRepo, numParams, socioDesdeVista } from '../matriz/repo';
+import { codigoOrden } from '../matriz/calculo';
 import type { Director, TipoDoc } from './datos';
 import { accesoGestion, pedir2FA } from '../gestion/acceso';
 
@@ -93,10 +94,10 @@ export class DemoDocsRepo implements DocsRepo {
   async buscar(q: string) {
     const { socios } = await this.base.cargar();
     const Q = q.trim().toUpperCase();
-    return socios.filter(s => !Q || s.nombre.includes(Q) || String(s.n_orden) === Q || s.dni === Q || s.locales.some(l => l.codigo === Q))
+    return socios.filter(s => !Q || s.nombre.includes(Q) || codigoOrden(s) === Q || s.dni === Q || s.locales.some(l => l.codigo === Q))
       .map(s => ({
         id: s.id, n_orden: s.n_orden, tipo_socio: s.tipo_socio, nombre: s.nombre, dni: mask(s.dni), telefono: mask(s.telefono, 3),
-        distrito: s.distrito, locales: s.locales.map(l => l.codigo), estado_civil: s.estado_civil, tiene_conyuge: !!s.conyuge_nombre,
+        distrito: s.distrito, locales: s.locales.map(l => l.codigo), estado_civil: s.estado_civil, tiene_conyuge: !!(s.conyuge_nombre || s.cocomprador_nombre),
         anexo_firmado: s.firmas.anexo_firmado, contrato_firmado: s.firmas.contrato_firmado, cita_contrato: s.firmas.cita_contrato,
       }));
   }
@@ -107,7 +108,7 @@ export class DemoDocsRepo implements DocsRepo {
   async registrar() { /* en la demo no se registra */ }
   async directores() {
     const { socios } = await this.base.cargar();
-    return socios.filter(s => s.n_orden >= 2 && s.n_orden <= 8).map(s => ({
+    return socios.filter(s => s.n_orden >= 2 && s.n_orden <= 8 && s.tipo_socio !== 'COMPRADOR').map(s => ({
       id: s.id, n_orden: s.n_orden, nombre: s.nombre, dni: s.dni || '',
       cargo: /A$/.test(s.estado_civil || '') ? 'Directora' as const : /O$/.test(s.estado_civil || '') ? 'Director' as const : null,
     }));

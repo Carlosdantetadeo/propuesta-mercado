@@ -1,6 +1,6 @@
 // Datos con que se llenan las plantillas Word (scripts/crear-plantillas.py define los {campos}).
 // Todo sale de la matriz: nada se escribe a mano en el documento.
-import { cronograma, dniValido, resumen, type Parametros, type Socio } from '../matriz/calculo';
+import { codigoOrden, cronograma, dniValido, pctInicial, resumen, type Parametros, type Socio } from '../matriz/calculo';
 
 export type TipoDoc = 'contrato' | 'anexo-i' | 'constancia' | 'reglamento';
 
@@ -86,10 +86,12 @@ export function faltantes(doc: TipoDoc, s: Socio, p: Parametros): string[] {
     return f;
   }
   if (casado(s) && (!s.conyuge_nombre || !dniValido(s.conyuge_dni))) f.push('nombre y DNI del cónyuge (es casado/a)');
+  if (s.cocomprador_nombre && !dniValido(s.cocomprador_dni)) f.push('DNI válido del co-comprador');
+  if (s.cocomprador_nombre && s.conyuge_nombre) f.push('un solo segundo firmante (cónyuge o co-comprador)');
   if (s.locales.some(l => l.coeficiente == null)) f.push('coeficiente de todos los locales');
   const r = resumen(s, p);
   if (r.monto_financiar < 0) f.push('montos coherentes (el monto a financiar sale negativo)');
-  if (r.monto_financiar > 0 && (!s.n_cuotas || !s.inicio_cuotas)) f.push('número de cuotas y fecha de inicio');
+  if (s.forma_pago !== 'CONTADO' && r.monto_financiar > 0 && (!s.n_cuotas || !s.inicio_cuotas)) f.push('número de cuotas y fecha de inicio');
   if (!s.estado_civil) f.push('estado civil');
   return f;
 }
@@ -101,7 +103,8 @@ function enumerar(items: string[]) {
 
 export function datosPlantilla(s: Socio, p: Parametros, fechaFirmaISO: string, director: Director | null = null) {
   const r = resumen(s, p);
-  const crono = cronograma(r.monto_financiar, s.n_cuotas, p, s.inicio_cuotas);
+  const contado = s.forma_pago === 'CONTADO';
+  const crono = contado ? [] : cronograma(r.monto_financiar, s.n_cuotas, p, s.inicio_cuotas);
   // Totales como el Excel del simulador: sobre valores SIN redondear, para que el total
   // del cronograma coincida con el "Monto total final" del Anexo I (r.total_cuotas).
   const nC = crono.length, desgMes = r.monto_financiar * p.desgravamen_mensual;
@@ -110,17 +113,23 @@ export function datosPlantilla(s: Socio, p: Parametros, fechaFirmaISO: string, d
     interes: nC ? r.total_cuotas - r.monto_financiar - desgMes * nC - p.portes_mensual * nC : 0,
   };
   const [y, m, d] = fechaFirmaISO.split('-').map(Number);
-  const hayConyuge = !!s.conyuge_nombre;
+  // segundo firmante del contrato: el conyuge o el co-comprador (nunca ambos)
+  const segundo = s.conyuge_nombre ? { nombre: s.conyuge_nombre, dni: s.conyuge_dni ?? '', texto: 'y su cónyuge' }
+    : s.cocomprador_nombre ? { nombre: s.cocomprador_nombre, dni: s.cocomprador_dni ?? '', texto: 'y' } : null;
+  const pct = pctInicial(s.tipo_socio);
   const ubic = s.locales.reduce<Record<string, number>>((a, l) => (l.ubicacion ? { ...a, [l.ubicacion]: (a[l.ubicacion] || 0) + 1 } : a), {});
   const areas = [...new Set(s.locales.map(l => l.area).filter((x): x is number => x != null))];
   const sep = s.separacion_monto ?? s.aporte ?? 0;
   return {
     // identificacion
-    comprador: `${s.nombre} con DNI No. ${s.dni ?? ''}` + (hayConyuge ? ` y su cónyuge ${s.conyuge_nombre} con DNI No. ${s.conyuge_dni ?? ''}` : ''),
+    comprador: `${s.nombre} con DNI No. ${s.dni ?? ''}` + (segundo ? ` ${segundo.texto} ${segundo.nombre} con DNI No. ${segundo.dni}` : ''),
     nombre: s.nombre, dni: s.dni ?? '', direccion: s.direccion ?? '', distrito: s.distrito ?? '', ciudad: s.ciudad || 'LIMA',
-    hay_conyuge: hayConyuge, conyuge_nombre: s.conyuge_nombre ?? '', conyuge_dni: s.conyuge_dni ?? '',
+    // la plantilla llama "conyuge" al bloque de la segunda firma; sirve tambien para el co-comprador
+    hay_conyuge: !!segundo, conyuge_nombre: segundo?.nombre ?? '', conyuge_dni: segundo?.dni ?? '',
+    nombre_anexo: s.nombre + (s.cocomprador_nombre ? ` y ${s.cocomprador_nombre}` : ''),
+    dni_anexo: (s.dni ?? '') + (s.cocomprador_nombre ? ` y ${s.cocomprador_dni ?? ''}` : ''),
     // Anexo I
-    n_orden: s.n_orden, copia_dni: s.copia_dni ? 'SI' : 'NO', fecha_nacimiento: fechaCorta(s.fecha_nacimiento),
+    n_orden: codigoOrden(s), copia_dni: s.copia_dni ? 'SI' : 'NO', fecha_nacimiento: fechaCorta(s.fecha_nacimiento),
     dni_caducidad: s.dni_no_caduca ? 'NO CADUCA' : fechaCorta(s.dni_caducidad), telefono: s.telefono ?? '',
     estado_civil: s.estado_civil ?? '', rubro: s.rubro ?? '', aporte: monto(s.aporte), tipo_comprador: s.tipo_comprador,
     locales: s.locales.map((l, i) => ({
@@ -130,9 +139,14 @@ export function datosPlantilla(s: Socio, p: Parametros, fechaFirmaISO: string, d
     precio_total: monto(r.precio_total), descuento: monto(s.descuento), precio_final: monto(r.precio_final),
     pago_anticipado: monto(s.pago_anticipado), monto_pendiente: monto(r.monto_pendiente), contrato_10: monto(s.contrato_10),
     // fecha limite del 20%: se calcula (firma + 3 meses), no se escribe a mano
-    pago_3_meses: monto(s.pago_3_meses), fecha_pago_3_meses: fechaCorta(fechaLimite20(fechaFirmaISO)),
+    pago_3_meses: monto(s.pago_3_meses), fecha_pago_3_meses: contado ? '' : fechaCorta(fechaLimite20(fechaFirmaISO)),
+    // socios 10% + 10%; compradores 20% + 20%. Al contado se pagan ambos a la firma (40%) y luego el saldo.
+    pct, pct_contado: pct * 2, es_cuotas: !contado, es_contado: contado,
+    titulo_desglose: contado ? 'DESGLOSE FINANCIERO (PAGO AL CONTADO)' : 'DESGLOSE FINANCIERO Y CUOTAS',
+    pago_firma: monto(s.contrato_10 + s.pago_3_meses), pago_final: monto(r.monto_financiar),
     monto_financiar: monto(r.monto_financiar), n_cuotas: s.n_cuotas ?? '', inicio_cuotas: fechaCorta(s.inicio_cuotas),
-    cuota_mensual: monto(r.cuota_mensual), total_cuotas: monto(r.total_cuotas), total_pagar: monto(r.total_cuotas),
+    cuota_mensual: monto(r.cuota_mensual), total_cuotas: monto(r.total_cuotas),
+    total_pagar: monto(contado ? r.monto_financiar : r.total_cuotas),
     moneda: p.moneda, cuenta_dolares: p.cuenta_dolares, cci_dolares: p.cci_dolares, cuenta_soles: p.cuenta_soles,
     cci_soles: p.cci_soles, titular_cuenta: p.titular_cuenta, banco: p.banco,
     // cronograma

@@ -1,6 +1,6 @@
 // Panel /gestion/firmas: bandeja por etapa, agenda de citas y ficha de firma con escaneos.
 import { supabase } from '../supabase';
-import { ETAPAS, etapa, etiquetaTipo, type Etapa } from '../matriz/calculo';
+import { codigoOrden, ETAPAS, etapa, etiquetaTipo, type Etapa } from '../matriz/calculo';
 import {
   ConflictoFirma, DOC_ESCANEO, DemoFirmasRepo, SupabaseFirmasRepo, validarArchivo,
   type CambiosFirma, type DocEscaneo, type FilaFirma, type FirmasRepo, type Perfil,
@@ -57,7 +57,7 @@ async function entrar() {
 }
 
 async function recargar() {
-  try { filas = await repo.bandeja(); show('load-err', false); }
+  try { filas = (await repo.bandeja()).sort((a, b) => (+(a.tipo_socio === 'COMPRADOR') - +(b.tipo_socio === 'COMPRADOR')) || a.n_orden - b.n_orden); show('load-err', false); }
   catch (e) { const el = $('load-err'); el.textContent = 'No se pudo cargar: ' + errMsg(e); el.hidden = false; }
   pintar();
   if (abierto) pintarFicha();
@@ -73,7 +73,7 @@ const COLOR: Record<Etapa, string> = { sin_enviar: 'e0', anexo_enviado: 'e1', an
 function visibles() {
   const q = $<HTMLInputElement>('q').value.trim().toUpperCase();
   return filas.filter(f => (!filtroEtapa || etapa(f) === filtroEtapa)
-    && (!q || f.nombre.includes(q) || String(f.n_orden) === q || f.locales.some(l => l.includes(q))));
+    && (!q || f.nombre.includes(q) || codigoOrden(f) === q || f.locales.some(l => l.includes(q))));
 }
 
 function pintar() {
@@ -91,7 +91,7 @@ function pintar() {
     const vig = f.escaneos.filter(x => !x.anulado).length;
     const pasada = f.cita_contrato && !f.contrato_firmado && new Date(f.cita_contrato).getTime() < ahora;
     return `<tr class="clic" data-id="${f.id}">
-      <td class="num n">${f.n_orden}</td>
+      <td class="num n">${codigoOrden(f)}</td>
       <td class="socio"><b>${esc(f.nombre)}</b><small>${esc(f.locales.join(', ') || 'Sin locales')}</small></td>
       <td class="et"><span class="etapa ${COLOR[e]}">${ETAPAS.find(x => x.id === e)!.label}</span></td>
       <td class="cita">${f.cita_contrato ? `<span class="${pasada ? 'vencida' : ''}">${fmtCita(f.cita_contrato)}${pasada ? ' · pasó' : ''}</span>` : '<span class="faint">—</span>'}</td>
@@ -114,7 +114,7 @@ function pintarAgenda(v: FilaFirma[]) {
     : cap(new Date(`${d}T12:00:00-05:00`).toLocaleDateString('es-PE', { timeZone: tz, weekday: 'long', day: 'numeric', month: 'long' }));
   const item = (f: FilaFirma, conDia = false) => `<li class="clic" data-id="${f.id}">
       <span class="hora">${conDia ? fmtCita(f.cita_contrato!) : fmtHora(f.cita_contrato!)}</span>
-      <div><b>${esc(f.nombre)}</b><small>N° ${f.n_orden} · ${esc(f.locales.join(', '))}${f.cita_nota ? ' · ' + esc(f.cita_nota) : ''}</small></div>
+      <div><b>${esc(f.nombre)}</b><small>N° ${codigoOrden(f)} · ${esc(f.locales.join(', '))}${f.cita_nota ? ' · ' + esc(f.cita_nota) : ''}</small></div>
       ${f.contrato_firmado ? '<span class="al ok">✓ Firmó</span>' : `<span class="etapa ${COLOR[etapa(f)]}">${f.anexo_firmado ? 'Anexo I firmado' : 'Falta Anexo I'}</span>`}
     </li>`;
   $('v-agenda').innerHTML =
@@ -140,7 +140,7 @@ function pintarFicha() {
   if (!f) return cerrar();
   const admin = perfil.rol === 'admin';
   $('f-titulo').textContent = f.nombre;
-  $('f-sub').textContent = [`N° ${f.n_orden}`, f.tipo_socio ? etiquetaTipo(f.tipo_socio) : '', f.telefono ? `Tel. ${f.telefono}` : '', f.locales.join(', ')].filter(Boolean).join(' · ');
+  $('f-sub').textContent = [`N° ${codigoOrden(f)}`, f.tipo_socio ? etiquetaTipo(f.tipo_socio) : '', f.telefono ? `Tel. ${f.telefono}` : '', f.locales.join(', ')].filter(Boolean).join(' · ');
   $<HTMLAnchorElement>('f-docs').href = `/gestion/documentos?socio=${f.id}`;
   const vig = (d: DocEscaneo) => f.escaneos.filter(e => e.documento === d && !e.anulado);
   const deshacer = (campo: string) => admin ? `<button class="link" data-quitar="${campo}">Desmarcar</button>` : '';

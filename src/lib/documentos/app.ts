@@ -1,6 +1,6 @@
 // Panel /gestion/documentos: buscar socio -> marcar documentos -> ver e imprimir (cada uno por separado).
 import { supabase } from '../supabase';
-import { etiquetaTipo, type Parametros, type Socio } from '../matriz/calculo';
+import { codigoOrden, etiquetaTipo, type Parametros, type Socio } from '../matriz/calculo';
 import { DOCUMENTOS, datosPlantilla, faltantes, type Director, type TipoDoc } from './datos';
 import { descargar, errorPlantilla, llenarPlantilla, vistaPrevia } from './generar';
 import { DemoDocsRepo, SupabaseDocsRepo, type DocsRepo, type FilaSocio, type Perfil } from './repo';
@@ -81,7 +81,7 @@ function pintarLista() {
   $('count').textContent = `${filas.length} socio${filas.length === 1 ? '' : 's'}`;
   $('lista').innerHTML = filas.map(f => `
     <li data-id="${f.id}" class="${actual?.fila.id === f.id ? 'on' : ''}">
-      <span class="n">${f.n_orden}</span>
+      <span class="n">${codigoOrden(f)}</span>
       <div style="min-width:0"><b>${esc(f.nombre)}</b>
         <small>DNI ${esc(f.dni || '—')} · ${esc(f.locales.join(', ') || 'sin locales')}</small></div>
       ${f.contrato_firmado ? '<span class="ok">Firmado</span>' : f.anexo_firmado ? '<span class="ok" style="background:#fff4ec;color:#a4521b">Anexo ✓</span>' : ''}
@@ -109,8 +109,8 @@ async function elegir(id: string) {
 function pintarSocio() {
   if (!actual) return;
   const { socio: s, fila: f } = actual;
-  $('sel-sub').textContent = [`N° ${s.n_orden}`, etiquetaTipo(s.tipo_socio), `DNI ${f.dni || '—'}`,
-    s.estado_civil, s.conyuge_nombre ? `Cónyuge: ${s.conyuge_nombre}` : ''].filter(Boolean).join(' · ');
+  $('sel-sub').textContent = [`N° ${codigoOrden(s)}`, etiquetaTipo(s.tipo_socio), `DNI ${f.dni || '—'}`,
+    s.estado_civil, s.conyuge_nombre ? `Cónyuge: ${s.conyuge_nombre}` : '', s.cocomprador_nombre ? `Co-comprador: ${s.cocomprador_nombre}` : '', s.forma_pago === 'CONTADO' ? 'Al contado' : ''].filter(Boolean).join(' · ');
   $('sel-locales').innerHTML = s.locales.map(l => `<span class="chip">${esc(l.codigo)}</span>`).join('') || '<span class="chip">Sin locales</span>';
   for (const d of [...elegidos]) if (faltantes(d, s, actual.params).length) elegidos.delete(d);
   $('docs-cards').innerHTML = DOCUMENTOS.map(d => {
@@ -152,7 +152,7 @@ async function generar(docs: TipoDoc[]) {
   return out;
 }
 
-const nombreArchivo = (doc: string, s: Socio) => `${doc} - ${s.n_orden} ${s.nombre}.docx`.replace(/[\\/:*?"<>|]/g, '');
+const nombreArchivo = (doc: string, s: Socio) => `${doc} - ${codigoOrden(s)} ${s.nombre}.docx`.replace(/[\\/:*?"<>|]/g, '');
 
 async function conEstado(btn: HTMLButtonElement, txt: string, fn: () => Promise<void>) {
   const prev = btn.textContent; btn.disabled = true; btn.textContent = txt; show('sel-err', false);

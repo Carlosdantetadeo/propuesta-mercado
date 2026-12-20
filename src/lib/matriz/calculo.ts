@@ -8,6 +8,13 @@ export type TipoSocio = 'A' | 'B' | 'C' | 'COMPRADOR';
 export const TIPOS: TipoSocio[] = ['A', 'B', 'C', 'COMPRADOR'];
 /** 'A' -> 'Socio A'; 'COMPRADOR' -> 'Comprador'. */
 export const etiquetaTipo = (t: string | null | undefined) => (!t ? 'Sin tipo' : t === 'COMPRADOR' ? 'Comprador' : `Socio ${t}`);
+/** Los compradores tienen numeracion propia: 12 -> "12-C". */
+export const codigoOrden = (s: { n_orden: number; tipo_socio: string | null }) => (s.tipo_socio === 'COMPRADOR' ? `${s.n_orden}-C` : String(s.n_orden));
+/** Mismo grupo de numeracion (socios A/B/C/sin tipo, o compradores). */
+export const mismoGrupo = (a: string | null, b: string | null) => (a === 'COMPRADOR') === (b === 'COMPRADOR');
+/** Porcentaje de cada una de las dos partes iniciales: socios 10% + 10%, compradores 20% + 20%. */
+export const pctInicial = (t: string | null) => (t === 'COMPRADOR' ? 20 : 10);
+export type FormaPago = 'CUOTAS' | 'CONTADO';
 
 export type Local = {
   orden: number;
@@ -45,6 +52,10 @@ export type Socio = {
   estado_civil: string | null;
   conyuge_nombre: string | null;
   conyuge_dni: string | null;
+  /** Segunda persona que compra (no es conyuge); firma el contrato. */
+  cocomprador_nombre: string | null;
+  cocomprador_dni: string | null;
+  forma_pago: FormaPago;
   ciudad: string | null;
   distrito: string | null;
   rubro: string | null;
@@ -122,11 +133,13 @@ export type Resumen = {
   total_cuotas: number; // "Monto total final" del Anexo I: cuota (sin redondear) x n
 };
 
-export function resumen(s: Pick<Socio, 'locales' | 'descuento' | 'pago_anticipado' | 'contrato_10' | 'pago_3_meses' | 'n_cuotas'>, p: Parametros): Resumen {
+/** Al contado no hay cuotas: el "monto a financiar" es el saldo que se paga al final. */
+export function resumen(s: Pick<Socio, 'locales' | 'descuento' | 'pago_anticipado' | 'contrato_10' | 'pago_3_meses' | 'n_cuotas'> & { forma_pago?: FormaPago }, p: Parametros): Resumen {
   const precio_total = r2(s.locales.reduce((a, l) => a + (Number(l.precio) || 0), 0));
   const precio_final = r2(precio_total - (s.descuento || 0));
   const monto_pendiente = r2(precio_final - (s.pago_anticipado || 0));
   const monto_financiar = r2(monto_pendiente - (s.contrato_10 || 0) - (s.pago_3_meses || 0));
+  if (s.forma_pago === 'CONTADO') return { precio_total, precio_final, monto_pendiente, monto_financiar, cuota_mensual: 0, total_cuotas: 0 };
   const cuota_mensual = cuotaMensual(monto_financiar, s.n_cuotas, p);
   const exacta = s.n_cuotas && monto_financiar > 0
     ? pmt(monto_financiar, s.n_cuotas, p.tea) + monto_financiar * p.desgravamen_mensual + p.portes_mensual : 0;
@@ -198,13 +211,15 @@ export function alertas(s: Socio, p: Parametros, hoyISO = new Date().toISOString
   if (!s.estado_civil) a.push('Falta estado civil');
   if ((s.estado_civil === 'CASADO' || s.estado_civil === 'CASADA') && (!s.conyuge_nombre || !dniValido(s.conyuge_dni)))
     a.push('Casado/a: faltan datos del cónyuge');
+  if (s.cocomprador_nombre && !dniValido(s.cocomprador_dni)) a.push('Falta DNI válido del co-comprador');
+  if (s.cocomprador_nombre && s.conyuge_nombre) a.push('Tiene cónyuge y co-comprador: solo puede haber uno');
   if (!s.tipo_socio) a.push('Sin tipo (socio A, B, C o comprador)');
   if (!s.locales.length) a.push('Sin locales asignados');
   if (s.locales.some(l => !l.precio)) a.push('Local con precio 0');
   if (s.locales.some(l => l.coeficiente == null)) a.push('Local sin coeficiente (área sin regla)');
   const r = resumen(s, p);
   if (r.monto_financiar < 0) a.push('Monto a financiar negativo');
-  if (r.monto_financiar > 0 && (!s.n_cuotas || !s.inicio_cuotas)) a.push('Faltan cuotas o fecha de inicio');
+  if (s.forma_pago !== 'CONTADO' && r.monto_financiar > 0 && (!s.n_cuotas || !s.inicio_cuotas)) a.push('Faltan cuotas o fecha de inicio');
   if (!s.dni_no_caduca && s.dni_caducidad && s.dni_caducidad < hoyISO) a.push('DNI vencido');
   return a;
 }

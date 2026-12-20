@@ -12,8 +12,8 @@ const local = (codigo: string, precio: number, ubicacion: string, area = 9) =>
   ({ orden: 1, codigo, area, coeficiente: area === 9 ? 0.00098 : 0.001, rubro: null, ubicacion, precio });
 const socio = (extra: Partial<Socio> = {}): Socio => ({
   id: 'x', n_orden: 7, tipo_socio: 'A', item: null, nombre: 'PERSONA DE PRUEBA', dni: '12345678', copia_dni: true,
-  fecha_nacimiento: '1980-01-02', dni_caducidad: '2030-05-06', dni_no_caduca: false, telefono: '999888777', email: null,
-  direccion: 'CALLE FALSA 123', estado_civil: 'SOLTERO', conyuge_nombre: null, conyuge_dni: null, ciudad: 'LIMA', distrito: 'COMAS',
+  fecha_nacimiento: '1980-01-02', dni_caducidad: '2030-05-06', dni_no_caduca: false, telefono: '999888777',
+  direccion: 'CALLE FALSA 123', estado_civil: 'SOLTERO', conyuge_nombre: null, conyuge_dni: null, cocomprador_nombre: null, cocomprador_dni: null, forma_pago: 'CUOTAS', ciudad: 'LIMA', distrito: 'COMAS',
   rubro: 'FRUTAS', mercado_actual: null, tipo_comprador: 'COMERCIANTE', fecha_registro: null, aporte: 1500, descuento: 7500,
   pago_anticipado: 1500, contrato_10: 15350, pago_3_meses: 16850, fecha_pago_3_meses: '2027-02-28', n_cuotas: 60,
   inicio_cuotas: '2028-01-30', separacion_monto: 1500, separacion_fecha: '2026-08-01', observaciones: null, version: 1,
@@ -49,6 +49,23 @@ test('datos del documento: comprador, conyuge, constancia y totales coherentes',
   assert.equal(c.hay_conyuge, true);
 });
 
+const comprador = (extra: Partial<Socio>) => socio({ tipo_socio: 'COMPRADOR', n_orden: 12, nombre: 'COMPRADORA DE PRUEBA', dni: '46000002',
+  estado_civil: 'SOLTERA', descuento: 0, pago_anticipado: 1000, contrato_10: 13200, pago_3_meses: 14200, locales: [local('A-800', 71000, 'CENTRO')], ...extra });
+const COMPRADOR_CUOTAS = comprador({ cocomprador_nombre: 'COCOMPRADOR DE PRUEBA', cocomprador_dni: '46000003' });
+const COMPRADOR_CONTADO = comprador({ n_orden: 1, descuento: 10650, forma_pago: 'CONTADO', n_cuotas: null, inicio_cuotas: null });
+
+test('compradores: 12-C, 20% + 20%, co-comprador firma y contado sin cuotas', () => {
+  const c = datosPlantilla(COMPRADOR_CUOTAS, P, '2026-12-17');
+  assert.deepEqual([c.n_orden, c.pct, c.es_cuotas, c.monto_financiar, c.cuota_mensual], ['12-C', 20, true, '42,600.00', '1,062.81']);
+  assert.deepEqual([c.hay_conyuge, c.conyuge_nombre, c.conyuge_dni], [true, 'COCOMPRADOR DE PRUEBA', '46000003']);
+  assert.equal(c.fecha_pago_3_meses, '17/03/2027'); // 3 meses tambien para compradores
+  const k = datosPlantilla(COMPRADOR_CONTADO, P, '2026-12-17');
+  assert.deepEqual([k.n_orden, k.es_contado, k.pct_contado, k.pago_firma, k.pago_final, k.total_pagar, k.cuotas.length, k.fecha_pago_3_meses],
+    ['1-C', true, 40, '27,400.00', '31,950.00', '31,950.00', 0, '']);
+  assert.deepEqual(faltantes('contrato', COMPRADOR_CONTADO, P), []); // al contado no pide cuotas
+  assert.ok(faltantes('contrato', comprador({ cocomprador_nombre: 'X Y Z', cocomprador_dni: null }), P).some(f => f.includes('co-comprador')));
+});
+
 const DIRECTOR: Director = { id: 'd1', nombre: 'APELLIDO PRUEBA NOMBRE', dni: '11112222', cargo: 'Directora' };
 
 test('fecha limite del 20%: firma + 3 meses (fin de mes si no existe el dia)', () => {
@@ -79,20 +96,35 @@ test('faltantes bloquean documentos incompletos', () => {
 const DIR = 'supabase/privado/plantillas/';
 for (const archivo of ['contrato.docx', 'anexo-i.docx', 'constancia.docx', 'reglamento.docx']) {
   test(`plantilla ${archivo} se llena completa`, { skip: !existsSync(DIR + archivo) && 'plantillas no disponibles' }, () => {
-    for (const s of [socio(), socio({ estado_civil: 'CASADO', conyuge_nombre: 'CONYUGE DE PRUEBA', conyuge_dni: '87654321' })]) {
+    for (const s of [socio(), socio({ estado_civil: 'CASADO', conyuge_nombre: 'CONYUGE DE PRUEBA', conyuge_dni: '87654321' }),
+      COMPRADOR_CUOTAS, COMPRADOR_CONTADO]) {
       const doc = new Docxtemplater(new PizZip(readFileSync(DIR + archivo)), { paragraphLoop: true, linebreaks: true, nullGetter: () => '' });
       doc.render(datosPlantilla(s, P, '2026-12-17', DIRECTOR));
       const xml = doc.getZip().file('word/document.xml')!.asText();
       const txt = xml.replace(/<[^>]+>/g, '');
       assert.ok(!/[{}]/.test(txt), 'quedó un {campo} sin llenar');
-      assert.ok(txt.includes('PERSONA DE PRUEBA'));
+      assert.ok(txt.includes(s.nombre));
       assert.ok(txt.includes('APELLIDO PRUEBA NOMBRE') || txt.includes('Apellido Prueba Nombre'), 'falta el director elegido');
       assert.ok(txt.includes('11112222'), 'falta el DNI del director');
-      if (archivo === 'contrato.docx') {
-        assert.equal(txt.includes('CONYUGE DE PRUEBA'), !!s.conyuge_nombre);
+      const anexo = archivo === 'contrato.docx' || archivo === 'anexo-i.docx';
+      if (anexo && s.tipo_socio !== 'COMPRADOR') {
+        assert.equal(txt.includes('CONYUGE DE PRUEBA'), archivo === 'contrato.docx' && !!s.conyuge_nombre);
         assert.ok(txt.includes('0.098%') && !txt.includes('0.98%'));
         assert.ok(txt.includes('$200,485.15'));
+        assert.ok(txt.includes('Contrato 10%') && txt.includes('CRONOGRAMA DE PAGOS'));
       }
+      if (anexo && s === COMPRADOR_CUOTAS) {
+        assert.ok(txt.includes('12-C') && txt.includes('Contrato 20%') && txt.includes('Máx. 3 meses 20%'));
+        assert.ok(txt.includes('COMPRADORA DE PRUEBA y COCOMPRADOR DE PRUEBA'), 'el Anexo nombra a los dos compradores');
+        assert.ok(txt.includes('CRONOGRAMA DE PAGOS') && !txt.includes('Pago final a la firma de contrato'));
+      }
+      if (anexo && s === COMPRADOR_CONTADO) {
+        assert.ok(txt.includes('1-C') && txt.includes('PAGO AL CONTADO'));
+        assert.ok(txt.includes('Pago 40% a la firma de contrato') && txt.includes('27,400.00') && txt.includes('31,950.00'));
+        assert.ok(!txt.includes('CRONOGRAMA DE PAGOS') && !txt.includes('Nº de cuotas') && !txt.includes('Contrato 20%'), 'al contado no hay cuotas');
+      }
+      if (archivo === 'contrato.docx' && s === COMPRADOR_CUOTAS)
+        assert.ok(txt.includes('COMPRADORA DE PRUEBA con DNI No. 46000002 y COCOMPRADOR DE PRUEBA con DNI No. 46000003'));
     }
   });
 }

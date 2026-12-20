@@ -186,7 +186,8 @@ def comprador(root, esperado_intro):
 # ---------------------------------------------------------------- Anexo I (tabla)
 ETIQUETAS = {
     'Ingresar Nº de Orden (control):': '{n_orden}', 'Nº de Orden': '{n_orden}',
-    'Nombres y Apellidos': '{nombre}', 'DNI': '{dni}', 'Copia de DNI': '{copia_dni}',
+    # nombre y DNI incluyen al co-comprador si lo hay ("A y B")
+    'Nombres y Apellidos': '{nombre_anexo}', 'DNI': '{dni_anexo}', 'Copia de DNI': '{copia_dni}',
     'Fecha de nacimiento': '{fecha_nacimiento}', 'Fecha de caducidad': '{dni_caducidad}',
     'Teléfono': '{telefono}', 'Dirección': '{direccion}', 'Estado civil': '{estado_civil}',
     'Ciudad': '{ciudad}', 'Distrito': '{distrito}', 'Rubro comercial': '{rubro}',
@@ -202,6 +203,25 @@ ETIQUETAS = {
     'N.º de cuenta de destino soles': '{cuenta_soles}', 'CCI SOLES': '{cci_soles}',
     'Titular de la cuenta': '{titular_cuenta}', 'Nombre del banco': '{banco}',
 }
+
+
+# Compradores: 20% + 20% (socios 10% + 10%). Al contado no hay cuotas: esas filas se ocultan
+# y aparecen "Pago X% a la firma" y "Pago final" (como la "Ficha contado" del Excel).
+PORCENTAJE = {'Contrato 10%': 'Contrato {pct}%', 'Máx. 3 meses 10%': 'Máx. 3 meses {pct}%',
+              'Fecha pago Máx. 3 meses 10%': 'Fecha pago Máx. 3 meses {pct}%'}
+SOLO_CUOTAS = ['Contrato 10%', 'Máx. 3 meses 10%', 'Fecha pago Máx. 3 meses 10%', 'Monto a financiar', 'Nº de cuotas',
+               'Inicio de pago de cuotas', 'Monto cuotas mensuales', 'Monto total final']
+
+
+def fila_condicional(tr, cond):
+    """La fila solo aparece si 'cond' es verdadero (docxtemplater repite/oculta la fila entera)."""
+    cs = celdas(tr)
+    t0 = next(cs[0].iter(q('t')))
+    t0.text = '{#' + cond + '}' + (t0.text or '')
+    t0.set(XML_SPACE, 'preserve')
+    tl = list(cs[-1].iter(q('t')))[-1]
+    tl.text = (tl.text or '') + '{/' + cond + '}'
+    tl.set(XML_SPACE, 'preserve')
 
 
 def plantilla_anexo_tabla(tbl):
@@ -228,11 +248,41 @@ def plantilla_anexo_tabla(tbl):
     faltan = set(ETIQUETAS) - usados
     if faltan:
         sys.exit(f'Anexo I: no se encontraron las filas {sorted(faltan)}')
+    por_etiqueta = {texto(celdas(tr)[0]).strip(): tr for tr in tbl.findall(q('tr')) if len(celdas(tr)) == 2}
+    # filas del contado (copias de "Monto pendiente"), justo despues de esa fila
+    base = por_etiqueta['Monto pendiente']
+    ancla = base
+    for etiqueta, valor in (('Pago {pct_contado}% a la firma de contrato', '{pago_firma}'),
+                            ('Pago final a la firma de contrato', '{pago_final}')):
+        nueva = copy.deepcopy(base)
+        poner_celda(celdas(nueva)[0], etiqueta)
+        poner_celda(celdas(nueva)[1], valor)
+        fila_condicional(nueva, 'es_contado')
+        ancla.addnext(nueva)
+        ancla = nueva
+    for et in SOLO_CUOTAS:
+        tr = por_etiqueta[et]
+        if et in PORCENTAJE:
+            poner_celda(celdas(tr)[0], PORCENTAJE[et])
+        fila_condicional(tr, 'es_cuotas')
+    n = reemplazar(tbl, 'DESGLOSE FINANCIERO Y CUOTAS', '{titulo_desglose}', 1)
 
 
 CRONO = ['{#cuotas}{n}', '{vencimiento}', '${saldo_inicial}', '${amortizacion}', '${interes}',
          '${desgravamen}', '${portes}', '${cuota}', '${saldo_final}{/cuotas}']
 TOTALES = ['TOTALES', '', '', '${t_amortizacion}', '${t_interes}', '${t_desgravamen}', '${t_portes}', '${t_cuota}', '']
+
+
+def cronograma_solo_cuotas(tbl):
+    """Al contado no hay cronograma: titulo, tabla y su salto de seccion van entre {#es_cuotas}."""
+    titulo = tbl.getprevious()
+    while titulo is not None and 'CRONOGRAMA DE PAGOS DETALLADO' not in texto(titulo):
+        titulo = titulo.getprevious()
+    fin = tbl.getnext()  # parrafo con el salto de seccion del cronograma
+    if titulo is None or fin is None or fin.find('.//' + q('sectPr')) is None:
+        sys.exit('Cronograma: no se encontro el titulo o el salto de seccion')
+    titulo.addprevious(parrafo_simple(titulo, '{#es_cuotas}'))
+    fin.addnext(parrafo_simple(titulo, '{/es_cuotas}'))
 
 
 def plantilla_cronograma(tbl):
@@ -256,6 +306,7 @@ def contrato(root):
     tbls = list(root.iter(q('tbl')))
     plantilla_anexo_tabla(tbls[0])
     plantilla_cronograma(tbls[1])
+    cronograma_solo_cuotas(tbls[1])
     # firmas del comprador (pagina de firmas y cajas de firma de los anexos)
     n = reemplazar(root, EJ_NOMBRE, '{nombre}', None, donde=lambda p: not en_tabla(p))
     d = reemplazar(root, f'DNI {EJ_DNI}', 'DNI {dni}', None, donde=lambda p: not en_tabla(p))
