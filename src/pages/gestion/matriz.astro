@@ -177,6 +177,31 @@ import '../../styles/admin.css';
           <div class="crono" id="f-crono" hidden></div>
         </section>
 
+        <section class="sec" id="f-pagos-sec">
+          <h3>Pagos recibidos <span class="hint">· no se borran: si hubo un error, se anulan con un motivo</span></h3>
+          <div class="pg-resumen" id="pg-resumen"></div>
+          <div class="pg-wrap">
+            <table class="pg-tabla">
+              <thead><tr><th>Fecha</th><th>Concepto</th><th class="num">Monto</th><th>Medio · N° operación</th><th></th></tr></thead>
+              <tbody id="pg-rows"></tbody>
+            </table>
+          </div>
+          <div class="pg-nuevo" id="pg-nuevo">
+            <b class="pg-nuevo-t">Registrar un pago</b>
+            <div class="grid">
+              <label class="f">Fecha del pago<input id="pg-fecha" type="date" /></label>
+              <label class="f">Concepto<select id="pg-concepto"></select></label>
+              <label class="f" id="pg-cuota-l">N° de cuota<input id="pg-cuota" type="number" min="1" step="1" /></label>
+              <label class="f">Monto ($)<input id="pg-monto" type="number" min="0" step="0.01" /></label>
+              <label class="f">Medio<select id="pg-medio"></select></label>
+              <label class="f">N° de operación<input id="pg-operacion" maxlength="60" placeholder="Del voucher" /></label>
+              <label class="f w2">Nota<input id="pg-nota" maxlength="300" placeholder="Opcional" /></label>
+            </div>
+            <p id="pg-err" class="err" hidden></p>
+            <button type="button" class="btn sm primary" id="pg-registrar">Registrar pago</button>
+          </div>
+        </section>
+
         <section class="sec">
           <h3>Proceso de firma</h3>
           <div class="flow">

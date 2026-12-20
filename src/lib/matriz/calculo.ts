@@ -4,6 +4,8 @@
 // cuota = PMT + monto*desgravamen + portes.
 
 // Ya no entran socios nuevos: los que llegan ahora son COMPRADORES (misma matriz, 4a categoria).
+import type { Pago } from './pagos';
+
 export type TipoSocio = 'A' | 'B' | 'C' | 'COMPRADOR';
 export const TIPOS: TipoSocio[] = ['A', 'B', 'C', 'COMPRADOR'];
 /** 'A' -> 'Socio A'; 'COMPRADOR' -> 'Comprador'. */
@@ -76,6 +78,8 @@ export type Socio = {
   version: number;
   locales: Local[];
   firmas: Firmas;
+  /** pagos registrados (socio_pagos), incluidos los anulados */
+  pagos?: Pago[];
 };
 
 export type Parametros = {

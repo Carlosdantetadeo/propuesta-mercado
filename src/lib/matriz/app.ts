@@ -8,6 +8,7 @@ import {
   type Firmas, type Parametros, type Socio,
 } from './calculo';
 import { aCSV, reporte, REPORTES, type IdReporte } from './reportes';
+import { conceptos, estadoCuenta, etiquetaConcepto, MEDIOS, montoSugerido, type ConceptoPago, type Pago } from './pagos';
 import { ConflictoError, DemoRepo, SupabaseRepo, type DatosSocio, type LocalInput, type MatrizRepo, type PuestoRef } from './repo';
 
 // ------------------------------------------------------------------ utilidades
@@ -213,10 +214,11 @@ function abrirFicha(s: Socio) {
   renderLocales(); actualizarCalculos(); toggleConyuge(); mostrarAlertas();
   show('f-hist-sec', !!s.id);
   if (s.id) cargarHistorial(s.id);
+  renderPagos(true);
   show('ficha');
 }
 
-function cerrarFicha() { show('ficha', false); actual = null; }
+function cerrarFicha() { show('ficha', false); actual = null; anulando = null; }
 
 function toggleConyuge() {
   const v = campo('estado_civil').value;
@@ -464,6 +466,127 @@ async function cargarHistorial(id: string) {
   } catch (e: any) { $('f-hist').innerHTML = `<li>No se pudo cargar el historial: ${esc(e?.message)}</li>`; }
 }
 
+// ================================================================== pagos
+const hoyLocal = () => new Date().toLocaleDateString('en-CA'); // AAAA-MM-DD en hora de Peru
+let anulando: string | null = null;
+
+/** Socio guardado (los pagos se calculan sobre lo guardado, no sobre cambios sin guardar). */
+const guardado = () => (actual?.id ? socios.find(x => x.id === actual!.id) ?? null : null);
+
+function renderPagos(limpiarForm = false) {
+  const s = guardado();
+  show('f-pagos-sec', !!s);
+  if (!s) return;
+  const pagos = s.pagos ?? [];
+  const e = estadoCuenta(s, pagos, params, hoyLocal());
+  const pctI = pctInicial(s.tipo_socio);
+  const chip = (cls: string, t: string) => `<span class="pg-chip ${cls}">${esc(t)}</span>`;
+  const tramo = (nombre: string, t: { debe: number; pagado: number; completo: boolean }) => t.debe <= 0 ? ''
+    : t.completo ? chip('ok', `✓ ${nombre} pagado`) : chip(t.pagado > 0 ? 'warn' : '', `${nombre}: falta ${usd(t.debe - t.pagado)}`);
+  const c = e.cuotas;
+  const cuotas = !c.n ? '' : chip(c.atrasadas ? 'bad' : c.pagadas === c.n ? 'ok' : '',
+    `Cuotas: ${c.pagadas} de ${c.n} pagadas` + (c.atrasadas ? ` · ${c.atrasadas} atrasada(s) ${usd(c.monto_atrasado)}` : '')
+    + (c.siguiente && c.siguiente.vencimiento ? ` · próxima N° ${c.siguiente.n} vence ${fecha(c.siguiente.vencimiento)}` : ''));
+  $('pg-resumen').innerHTML = `
+    <div class="k"><span>Total a pagar</span><b>${usd(e.total_a_pagar)}</b></div>
+    <div class="k"><span>Pagado (incl. anticipado)</span><b>${usd(e.total_pagado)}</b></div>
+    <div class="k saldo"><span>Saldo</span><b>${usd(e.saldo)}</b></div>
+    <div class="tramos">${tramo(s.forma_pago === 'CONTADO' ? `Pago ${pctI * 2}% a la firma` : 'Pago a la firma', e.firma)}
+      ${tramo('2.º pago', e.segundo)}${tramo('Pago final', e.final)}${cuotas}
+      ${e.otros ? chip('', `Otros abonos: ${usd(e.otros)}`) : ''}</div>`;
+
+  const filas = [...pagos].sort((a, b) => b.fecha.localeCompare(a.fecha) || b.creado_en.localeCompare(a.creado_en));
+  $('pg-rows').innerHTML = filas.map(x => {
+    const medio = MEDIOS.find(m => m.id === x.medio)?.label ?? x.medio;
+    const det = `${esc(medio)}${x.operacion ? ' · ' + esc(x.operacion) : ''}${x.nota ? `<br><small>${esc(x.nota)}</small>` : ''}`;
+    if (x.anulado) return `<tr class="anulado"><td>${fecha(x.fecha)}</td><td>${esc(etiquetaConcepto(x.concepto, x.cuota_n))}</td>
+      <td class="num">${usd(x.monto)}</td><td>${det}</td><td class="motivo">Anulado: ${esc(x.anulado_motivo)}</td></tr>`;
+    const acc = !editor ? '' : anulando === x.id
+      ? `<input id="pg-motivo" maxlength="300" placeholder="Motivo de la anulación" /> <button type="button" class="btn sm red" data-pg-ok="${x.id}">Anular</button>
+         <button type="button" class="btn sm" data-pg-cancel>Cancelar</button>`
+      : `<button type="button" class="btn sm" data-pg-anular="${x.id}">Anular…</button>`;
+    return `<tr><td>${fecha(x.fecha)}</td><td>${esc(etiquetaConcepto(x.concepto, x.cuota_n))}</td><td class="num">${usd(x.monto)}</td>
+      <td>${det}</td><td>${acc}</td></tr>`;
+  }).join('') || `<tr><td colspan="5" class="vacio">Sin pagos registrados${s.pago_anticipado ? ` (el pago anticipado de ${usd(s.pago_anticipado)} ya se cuenta como recibido)` : ''}.</td></tr>`;
+  if (anulando) ($('pg-motivo') as HTMLInputElement | null)?.focus();
+
+  show('pg-nuevo', editor);
+  if (!editor) return;
+  const sel = $<HTMLSelectElement>('pg-concepto');
+  const ops = conceptos(s, pctI);
+  const previo = sel.value;
+  sel.innerHTML = ops.map(o => `<option value="${o.id}">${esc(o.label)}</option>`).join('');
+  $<HTMLSelectElement>('pg-medio').innerHTML = MEDIOS.map(m => `<option value="${m.id}">${m.label}</option>`).join('');
+  for (const id of ['pg-fecha', 'pg-concepto', 'pg-cuota', 'pg-monto', 'pg-medio', 'pg-operacion', 'pg-nota', 'pg-registrar'])
+    ($(id) as HTMLInputElement).disabled = false;
+  if (limpiarForm) {
+    // concepto sugerido: lo primero que falta
+    sel.value = !e.firma.completo ? 'FIRMA' : !e.segundo.completo && e.segundo.debe > 0 ? 'SEGUNDO'
+      : !e.final.completo && e.final.debe > 0 ? 'FINAL' : c.n ? 'CUOTA' : 'OTRO';
+    $<HTMLInputElement>('pg-fecha').value = hoyLocal();
+    for (const id of ['pg-operacion', 'pg-nota']) $<HTMLInputElement>(id).value = '';
+    err('pg-err', null);
+    sugerirMonto();
+  } else if (ops.some(o => o.id === previo)) sel.value = previo;
+}
+
+function sugerirMonto() {
+  const s = guardado(); if (!s) return;
+  const c = $<HTMLSelectElement>('pg-concepto').value as ConceptoPago;
+  const sug = montoSugerido(estadoCuenta(s, s.pagos ?? [], params, hoyLocal()), c);
+  show('pg-cuota-l', c === 'CUOTA');
+  $<HTMLInputElement>('pg-cuota').value = sug.cuota_n ? String(sug.cuota_n) : '';
+  $<HTMLInputElement>('pg-monto').value = sug.monto ? sug.monto.toFixed(2) : '';
+}
+
+async function registrarPago() {
+  const s = guardado(); if (!s) return;
+  const concepto = $<HTMLSelectElement>('pg-concepto').value as ConceptoPago;
+  const fechaP = $<HTMLInputElement>('pg-fecha').value;
+  const monto = Math.round(Number($<HTMLInputElement>('pg-monto').value) * 100) / 100;
+  const cuota = Number($<HTMLInputElement>('pg-cuota').value);
+  const n = s.n_cuotas || 0;
+  const problema = !fechaP ? 'Indica la fecha del pago.'
+    : fechaP > hoyLocal() ? 'La fecha del pago no puede ser futura.'
+    : !(monto > 0) ? 'Indica un monto mayor que cero.'
+    : concepto === 'CUOTA' && !(Number.isInteger(cuota) && cuota >= 1 && cuota <= n) ? `Indica un N° de cuota entre 1 y ${n}.` : null;
+  if (problema) return err('pg-err', problema);
+  const e = estadoCuenta(s, s.pagos ?? [], params, hoyLocal());
+  const sug = montoSugerido(e, concepto);
+  // aviso (no bloquea): monto mayor que lo que falta en ese tramo
+  if (concepto !== 'OTRO' && sug.monto > 0 && monto > sug.monto + 0.005 && $('pg-registrar').dataset.confirmar !== 'si') {
+    $('pg-registrar').dataset.confirmar = 'si';
+    $('pg-registrar').textContent = 'Registrar igual';
+    return err('pg-err', `El monto es mayor que lo que falta en este concepto (${usd(sug.monto)}). Revisa y pulsa "Registrar igual" si es correcto.`);
+  }
+  $<HTMLButtonElement>('pg-registrar').disabled = true;
+  try {
+    const nuevo = await repo.registrarPago({ socio_id: s.id, fecha: fechaP, concepto, cuota_n: concepto === 'CUOTA' ? cuota : null, monto,
+      medio: $<HTMLSelectElement>('pg-medio').value as Pago['medio'],
+      operacion: $<HTMLInputElement>('pg-operacion').value.trim() || null, nota: $<HTMLInputElement>('pg-nota').value.trim() || null });
+    (s.pagos ??= []).push(nuevo);
+    toast(`Pago registrado: ${etiquetaConcepto(nuevo.concepto, nuevo.cuota_n)} ${usd(nuevo.monto)}`);
+    renderPagos(true); render();
+  } catch (x: any) { err('pg-err', x?.message || String(x)); }
+  finally { resetBotonPago(); }
+}
+function resetBotonPago() {
+  const b = $<HTMLButtonElement>('pg-registrar');
+  b.disabled = false; delete b.dataset.confirmar; b.textContent = 'Registrar pago';
+}
+
+async function confirmarAnulacion(id: string) {
+  const s = guardado(); if (!s) return;
+  const motivo = ($('pg-motivo') as HTMLInputElement).value.trim();
+  if (motivo.length < 5) return err('pg-err', 'Escribe el motivo de la anulación (mínimo 5 letras).');
+  try {
+    const p = await repo.anularPago(id, motivo);
+    s.pagos = (s.pagos ?? []).map(x => (x.id === id ? p : x));
+    anulando = null; err('pg-err', null);
+    toast('Pago anulado'); renderPagos(true); render(); if (s.id) cargarHistorial(s.id);
+  } catch (x: any) { err('pg-err', x?.message || String(x)); }
+}
+
 // ================================================================== parámetros
 const PARAM_PCT = ['tea', 'desgravamen_mensual'] as const;
 function abrirParametros() {
@@ -554,6 +677,25 @@ $('rows').addEventListener('click', e => {
 $('btn-nuevo').addEventListener('click', () => abrirFicha(nuevoSocio()));
 $('btn-export').addEventListener('click', abrirReportes);
 $('rep-close').addEventListener('click', () => show('reportes', false));
+$('pg-concepto').addEventListener('change', () => { resetBotonPago(); err('pg-err', null); sugerirMonto(); });
+$('pg-registrar').addEventListener('click', registrarPago);
+$('pg-nuevo').addEventListener('input', e => {
+  if ((e.target as HTMLElement).id === 'pg-monto') resetBotonPago();
+  err('pg-err', null); e.stopPropagation(); // no recalcula la ficha
+});
+// Enter dentro de pagos no debe enviar (guardar) la ficha
+$('f-pagos-sec').addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || (e.target as HTMLElement).tagName !== 'INPUT') return;
+  e.preventDefault();
+  if ((e.target as HTMLElement).id === 'pg-motivo') confirmarAnulacion(anulando!); else registrarPago();
+});
+$('pg-rows').addEventListener('input', e => e.stopPropagation());
+$('pg-rows').addEventListener('click', e => {
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button'); if (!b) return;
+  if (b.dataset.pgAnular) { anulando = b.dataset.pgAnular; err('pg-err', null); renderPagos(); }
+  else if (b.dataset.pgCancel !== undefined) { anulando = null; renderPagos(); }
+  else if (b.dataset.pgOk) confirmarAnulacion(b.dataset.pgOk);
+});
 $('rep-lista').addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-rep]');
   if (b) descargarReporte(b.dataset.rep as IdReporte);

@@ -4,6 +4,7 @@
 //  - demo: en memoria, con socios FICTICIOS, para ver la interfaz sin base de datos.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { codigoOrden, firmasVacias, mismoGrupo, type Firmas, type Local, type Parametros, type Socio } from './calculo';
+import type { Pago, PagoNuevo } from './pagos';
 
 export type PuestoRef = { codigo: string; area: number | null; estado: string; rubro: string | null };
 export type Cambio = { creada_en: string; tabla: string; accion: string; actor: string | null; antes: any; despues: any };
@@ -12,7 +13,7 @@ export type Carga = {
   editor: boolean; nombre: string;
 };
 export type LocalInput = { codigo: string; precio: number; ubicacion: string | null };
-export type DatosSocio = Omit<Socio, 'id' | 'version' | 'locales' | 'firmas'>;
+export type DatosSocio = Omit<Socio, 'id' | 'version' | 'locales' | 'firmas' | 'pagos'>;
 /** Copia de un socio eliminado (historial; no se edita ni se borra). */
 export type Eliminado = { eliminado_en: string; n_orden: number; nombre: string; motivo: string; actor: string | null; copia: any };
 
@@ -30,6 +31,9 @@ export interface MatrizRepo {
   /** Elimina guardando antes una copia completa. confirmacion = N° de orden escrito por el usuario. */
   eliminarSocio(id: string, version: number, motivo: string, confirmacion: string): Promise<void>;
   eliminados(): Promise<Eliminado[]>;
+  /** Registra un pago (no se edita despues: solo se anula con motivo). */
+  registrarPago(p: PagoNuevo): Promise<Pago>;
+  anularPago(id: string, motivo: string): Promise<Pago>;
 }
 
 export class ConflictoError extends Error {
@@ -38,6 +42,8 @@ export class ConflictoError extends Error {
 
 const n = (v: any) => (v == null || v === '' ? 0 : Number(v));
 const nn = (v: any) => (v == null || v === '' ? null : Number(v));
+export const pagoDesdeFila = (r: any): Pago => ({ ...r, monto: n(r.monto), cuota_n: nn(r.cuota_n) });
+const COLS_PAGO = 'id,socio_id,fecha,concepto,cuota_n,monto,medio,operacion,nota,anulado,anulado_motivo,anulado_en,registrado_por,creado_en';
 
 export function socioDesdeVista(r: any): Socio {
   const locales: Local[] = (r.locales || []).map((l: any) => ({
@@ -95,12 +101,15 @@ export class SupabaseRepo implements MatrizRepo {
     for (const r of [perfil, params, coefs, secs]) if (r.error) throw new Error(r.error.message);
     if (!params.data) throw new Error('Faltan los parámetros de la matriz (importación inicial no aplicada).');
     const sectores = new Map((secs.data || []).map((s: any) => [s.id, s.nombre]));
-    const [socios, puestos] = await Promise.all([
+    const [socios, puestos, pagos] = await Promise.all([
       this.todas<any>((a, b) => this.sb.from('matriz_socios').select('*').order('n_orden').range(a, b)),
       this.todas<any>((a, b) => this.sb.from('puestos').select('codigo,area,estado,sector_id').order('codigo').range(a, b)),
+      this.todas<any>((a, b) => this.sb.from('socio_pagos').select(COLS_PAGO).order('fecha').order('creado_en').order('id').range(a, b)),
     ]);
+    const porSocio = new Map<string, Pago[]>();
+    for (const r of pagos) { const l = porSocio.get(r.socio_id) ?? []; l.push(pagoDesdeFila(r)); porSocio.set(r.socio_id, l); }
     return {
-      socios: socios.map(socioDesdeVista),
+      socios: socios.map(r => ({ ...socioDesdeVista(r), pagos: porSocio.get(r.id) ?? [] })),
       params: numParams(params.data),
       coefs: new Map((coefs.data || []).map((c: any) => [Number(c.area), Number(c.coeficiente)])),
       puestos: puestos.map(p => ({ codigo: p.codigo, area: nn(p.area), estado: p.estado, rubro: sectores.get(p.sector_id) ?? null })),
@@ -147,10 +156,27 @@ export class SupabaseRepo implements MatrizRepo {
     if (error) throw new Error(error.message);
   }
 
-  async recargarSocio(id: string) {
-    const { data, error } = await this.sb.from('matriz_socios').select('*').eq('id', id).single();
+  async registrarPago(p: PagoNuevo) {
+    const { data, error } = await this.sb.from('socio_pagos').insert(p).select(COLS_PAGO).single();
+    if (error) throw new Error(error.code === '42501' ? 'Solo el editor de la matriz, con 2FA activo, puede registrar pagos.' : error.message);
+    return pagoDesdeFila(data);
+  }
+
+  async anularPago(id: string, motivo: string) {
+    const { data, error } = await this.sb.from('socio_pagos').update({ anulado: true, anulado_motivo: motivo.trim() }).eq('id', id).select(COLS_PAGO);
     if (error) throw new Error(error.message);
-    return socioDesdeVista(data);
+    if (!data?.length) throw new Error('No se pudo anular: solo el editor de la matriz, con 2FA activo, puede hacerlo.');
+    return pagoDesdeFila(data[0]);
+  }
+
+  async recargarSocio(id: string) {
+    const [v, pg] = await Promise.all([
+      this.sb.from('matriz_socios').select('*').eq('id', id).single(),
+      this.sb.from('socio_pagos').select(COLS_PAGO).eq('socio_id', id).order('fecha').order('creado_en').order('id'),
+    ]);
+    if (v.error) throw new Error(v.error.message);
+    if (pg.error) throw new Error(pg.error.message);
+    return { ...socioDesdeVista(v.data), pagos: (pg.data || []).map(pagoDesdeFila) };
   }
 
   async historial(id: string): Promise<Cambio[]> {
@@ -254,7 +280,21 @@ export class DemoRepo implements MatrizRepo {
       comp(3, 'COMPRADOR TRES EJEMPLO', {}, [71000]),
     );
     for (const s of this.socios) for (const l of s.locales) this.puestos.find(p => p.codigo === l.codigo)!.rubro = s.rubro;
+    // pagos de ejemplo: quien firmo pago la firma; algunos tambien el 2.o pago (uno de ellos anulado y vuelto a registrar)
+    for (const s of this.socios) {
+      s.pagos = [];
+      if (!s.firmas.contrato_firmado) continue;
+      const pago = (fecha: string, concepto: Pago['concepto'], monto: number, extra: Partial<Pago> = {}): Pago => ({
+        id: `pago-${++this.nPago}`, socio_id: s.id, fecha, concepto, cuota_n: null, monto, medio: 'DEPOSITO',
+        operacion: String(100000 + this.nPago * 37), nota: null, anulado: false, anulado_motivo: null, anulado_en: null,
+        registrado_por: null, creado_en: `${fecha}T15:00:00Z`, ...extra });
+      s.pagos.push(pago('2026-09-15', 'FIRMA', s.contrato_10));
+      if (s.n_orden % 3 === 0) s.pagos.push(pago('2026-11-20', 'SEGUNDO', s.pago_3_meses));
+      if (s.n_orden === 4) s.pagos.unshift(pago('2026-09-14', 'FIRMA', s.contrato_10 * 10,
+        { anulado: true, anulado_motivo: 'Monto mal digitado (un cero de más)', anulado_en: '2026-09-15T09:00:00Z' }));
+    }
   }
+  private nPago = 0;
 
   private log(id: string, tabla: string, accion: string, antes: any, despues: any) {
     this.cambios.unshift({ id, tabla, accion, antes, despues, actor: 'Editor (demo)', creada_en: new Date().toISOString() });
@@ -334,4 +374,28 @@ export class DemoRepo implements MatrizRepo {
     this.log(id, 'socios', 'delete', { nombre: s.nombre, n_orden: s.n_orden }, null);
   }
   async eliminados() { return this.clone(this.borrados); }
+
+  async registrarPago(p: PagoNuevo) {
+    const s = this.socios.find(x => x.id === p.socio_id);
+    if (!s) throw new Error('Socio no encontrado');
+    if (!(p.monto > 0)) throw new Error('El monto debe ser mayor que cero.');
+    if ((p.concepto === 'CUOTA') !== (p.cuota_n != null)) throw new Error('Indica el N° de cuota.');
+    const nuevo: Pago = { ...this.clone(p), id: `pago-${++this.nPago}`, anulado: false, anulado_motivo: null, anulado_en: null,
+      registrado_por: null, creado_en: new Date().toISOString() };
+    (s.pagos ??= []).push(nuevo);
+    this.log(s.id, 'socio_pagos', 'insert', null, nuevo);
+    return this.clone(nuevo);
+  }
+
+  async anularPago(id: string, motivo: string) {
+    const s = this.socios.find(x => x.pagos?.some(y => y.id === id));
+    const pg = s?.pagos!.find(y => y.id === id);
+    if (!s || !pg) throw new Error('Pago no encontrado');
+    if (pg.anulado) throw new Error('Este pago ya está anulado.');
+    if (motivo.trim().length < 5) throw new Error('Escribe el motivo de la anulación.');
+    const antes = this.clone(pg);
+    Object.assign(pg, { anulado: true, anulado_motivo: motivo.trim(), anulado_en: new Date().toISOString() });
+    this.log(s.id, 'socio_pagos', 'update', antes, pg);
+    return this.clone(pg);
+  }
 }

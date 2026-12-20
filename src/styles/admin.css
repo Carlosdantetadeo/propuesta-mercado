@@ -392,3 +392,25 @@ label.cargando::after{content:" subiendo…"}
 .rep-lista b{display:block;font-size:14px}
 .rep-lista small{display:block;color:#6b7068;font-size:12px;margin-top:2px}
 .rep-lista .dl{color:#f07a24;font-weight:700;white-space:nowrap}
+
+/* pagos en la ficha */
+.pg-resumen{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
+.pg-resumen .k{background:#fff;border:1px solid var(--line);border-radius:10px;padding:9px 12px}
+.pg-resumen .k span{display:block;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+.pg-resumen .k b{font-size:16px}
+.pg-resumen .k.saldo b{color:var(--brand-d)}
+.pg-resumen .tramos{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px}
+.pg-chip{font-size:12px;border-radius:20px;padding:4px 10px;background:#fff;border:1px solid var(--line)}
+.pg-chip.ok{background:var(--greenbg);border-color:#bfe5cc;color:var(--green-ink)}
+.pg-chip.warn{background:var(--amberbg);border-color:#efd5a8;color:#8a5a12}
+.pg-chip.bad{background:var(--redbg);border-color:#f0c9c6;color:var(--red-ink)}
+.pg-wrap{background:#fff;border:1px solid var(--line);border-radius:10px;overflow:auto;max-height:280px}
+.pg-tabla{width:100%;border-collapse:collapse;font-size:12.5px}
+.pg-tabla th,.pg-tabla td{padding:7px 10px}
+.pg-tabla th{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;position:sticky;top:0;background:#fff}
+.pg-tabla tr.anulado td{color:var(--faint);text-decoration:line-through}
+.pg-tabla tr.anulado td.motivo{text-decoration:none;white-space:normal;font-style:italic}
+.pg-tabla .vacio{color:var(--faint);text-align:center;padding:14px}
+.pg-tabla input{font:inherit;font-size:12px;border:1px solid var(--line);border-radius:7px;padding:5px 8px;width:220px}
+.pg-nuevo{margin-top:12px;padding:12px;border:1px dashed var(--line);border-radius:10px;background:#fff}
+.pg-nuevo-t{display:block;font-size:12.5px;margin-bottom:8px}

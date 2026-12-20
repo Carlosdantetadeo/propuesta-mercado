@@ -45,7 +45,8 @@ test('etapas y alertas', () => {
 });
 
 // ------------------------------------------------------------------ reportes
-import { aCSV, reporte, reporteCobranza, reporteCronograma, reporteLocales, reporteMatriz, reporteResumen } from '../../src/lib/matriz/reportes';
+import { aCSV, reporte, reporteCobranza, reporteCronograma, reporteLocales, reporteMatriz, reportePagos, reporteResumen } from '../../src/lib/matriz/reportes';
+import { estadoCuenta, montoSugerido, type Pago } from '../../src/lib/matriz/pagos';
 
 const loc = (codigo: string, precio: number) => ({ orden: 1, codigo, area: 9, coeficiente: 0.00098, rubro: null, ubicacion: 'CENTRO', precio });
 const persona = (n: number, tipo: Socio['tipo_socio'], extra: Partial<Socio> = {}): Socio => ({
@@ -57,7 +58,7 @@ const persona = (n: number, tipo: Socio['tipo_socio'], extra: Partial<Socio> = {
   separacion_monto: null, separacion_fecha: null, observaciones: null, version: 1, locales: [loc(`A-${n}0`, 60000)], firmas: firmasVacias(), ...extra,
 });
 const LISTA = [
-  persona(2, 'COMPRADOR', { contrato_10: 12000, pago_3_meses: 13000, firmas: { ...firmasVacias(), cita_contrato: '2026-11-10T15:00:00Z', contrato_firmado: true } }),
+  persona(2, 'COMPRADOR', { contrato_10: 12000, pago_3_meses: 13000, pagos: [{ id: 'p1', socio_id: 'COMPRADOR2', fecha: '2026-11-10', concepto: 'FIRMA', cuota_n: null, monto: 12000, medio: 'DEPOSITO', operacion: '1', nota: null, anulado: false, anulado_motivo: null, anulado_en: null, registrado_por: null, creado_en: '2026-11-10T16:00:00Z' }], firmas: { ...firmasVacias(), cita_contrato: '2026-11-10T15:00:00Z', contrato_firmado: true } }),
   persona(1, 'COMPRADOR', { forma_pago: 'CONTADO', n_cuotas: null, inicio_cuotas: null, firmas: { ...firmasVacias(), cita_contrato: '2026-12-01T10:00:00Z' } }),
   persona(9, 'A', { locales: [loc('A-9', 60000), loc('A-11', 50000)], firmas: { ...firmasVacias(), cita_contrato: '2026-12-15T10:00:00Z' } }),
   persona(3, 'B', { inicio_cuotas: '2028-02-15' }),
@@ -76,18 +77,44 @@ test('reporte resumen: una fila por categoria presente mas el total', () => {
   const filas = f.filter(x => typeof x[1] === 'number');
   assert.deepEqual(filas.map(x => [x[0], x[1], x[2]]), [['Socio A', 1, 2], ['Socio B', 1, 1], ['Comprador', 2, 2], ['TOTAL', 4, 5]]);
   assert.equal(filas.at(-1)![5], 290000); // vendido
-  assert.equal(filas.at(-1)![13], 1); // al contado
+  assert.equal(filas.at(-1)![17], 1); // al contado
+  assert.equal(filas.at(-1)![13], 1000 * 4 + 12000); // cobrado: anticipados + pago registrado de 2-C
 });
 
-test('reporte cobranza: firma + 3 meses, contado a la firma, sin cita al final', () => {
+test('reporte cobranza: lo mas urgente primero, con lo pagado de cada tramo', () => {
   const f = reporteCobranza(LISTA, P2, '2026-12-20T12:00:00Z');
-  const filas = f.slice(1).filter(x => x.length > 1);
-  assert.deepEqual(filas.map(x => [x[0], x[9], x[11], x[12]]), [
-    ['1-C', '01/12/2026', -19, 'Venció: verificar si pagó'],
-    ['2-C', '10/02/2027', 52, 'Al día'],
-    ['9', '15/03/2027', 85, 'Al día'],
-    ['3', '', '', 'Sin fecha de firma'],
+  const filas = f.slice(1).filter(x => x.length > 2);
+  // 1-C firmo (cita 01/12) al contado sin pagar; 2-C firmo y pago la firma; 9 cita 15/12; 3 sin cita
+  assert.deepEqual(filas.map(x => [x[0], x[9], x[10], x[14], x.at(-1)]), [
+    ['9', 6000, '15/03/2027', 85, 'Falta el pago a la firma'],
+    ['1-C', 13000, '', '', 'Falta el pago a la firma'], // al contado: 6000 + 7000 a la firma
+    ['3', 6000, '', '', 'Sin fecha de firma'],
+    ['2-C', 0, '10/02/2027', 52, 'Al día'],
   ]);
+});
+
+test('estado de cuenta: tramos, cuotas por numero, atrasos y anulados', () => {
+  const pago = (concepto: Pago['concepto'], monto: number, extra: Partial<Pago> = {}): Pago => ({ id: Math.random().toString(), socio_id: 'x',
+    fecha: '2027-01-10', concepto, cuota_n: null, monto, medio: 'DEPOSITO', operacion: null, nota: null, anulado: false, anulado_motivo: null,
+    anulado_en: null, registrado_por: null, creado_en: '2027-01-10T10:00:00Z', ...extra });
+  const s = persona(5, 'A', { n_cuotas: 3, inicio_cuotas: '2028-01-30' }); // financia 60000-1000-6000-7000 = 46000
+  const cuota = cuotaMensual(46000, 3, P2);
+  const pagos = [pago('FIRMA', 6000), pago('SEGUNDO', 3000), pago('SEGUNDO', 4000, { anulado: true, anulado_motivo: 'duplicado' }),
+    pago('CUOTA', cuota, { cuota_n: 1 }), pago('CUOTA', 100, { cuota_n: 2 })];
+  const e = estadoCuenta(s, pagos, P2, '2028-03-01'); // vencieron la 1 (30/01) y la 2 (29/02)
+  assert.deepEqual([e.firma.completo, e.segundo.pagado, e.segundo.completo], [true, 3000, false]);
+  assert.equal(e.total_pagado, Math.round((1000 + 6000 + 3000 + cuota + 100) * 100) / 100); // el anulado no suma
+  assert.deepEqual([e.cuotas.vencidas, e.cuotas.pagadas, e.cuotas.atrasadas], [2, 1, 1]);
+  assert.equal(e.cuotas.monto_atrasado, Math.round((cuota - 100) * 100) / 100);
+  assert.equal(e.cuotas.siguiente!.n, 2);
+  assert.equal(e.cuotas.siguiente!.monto, Math.round((cuota - 100) * 100) / 100);
+  assert.deepEqual(montoSugerido(e, 'SEGUNDO'), { monto: 4000, cuota_n: null });
+  assert.deepEqual(montoSugerido(e, 'CUOTA').cuota_n, 2);
+  const k = estadoCuenta(persona(6, 'COMPRADOR', { forma_pago: 'CONTADO', n_cuotas: null }), [pago('FIRMA', 13000), pago('FINAL', 46000)], P2, '2027-01-11');
+  assert.deepEqual([k.firma.debe, k.firma.completo, k.final.debe, k.final.completo, k.saldo, k.cuotas.n], [13000, true, 46000, true, 0, 0]);
+  const f = reportePagos([{ ...s, pagos }]);
+  assert.equal(f.filter(x => x[9] === 'ANULADO').length, 1);
+  assert.equal(f.at(-2)![5], Math.round((6000 + 3000 + cuota + 100) * 100) / 100);
 });
 
 test('reporte cronograma: suma por mes y por categoria; contado no suma', () => {

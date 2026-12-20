@@ -50,6 +50,7 @@ before(async () => {
   await db.exec(await readFile('supabase/migrations/202612180003_firmas.sql', 'utf8'));
   await db.exec(await readFile('supabase/migrations/202612190001_matriz_ajustes.sql', 'utf8'));
   await db.exec(await readFile('supabase/migrations/202612200001_compradores.sql', 'utf8'));
+  await db.exec(await readFile('supabase/migrations/202612210001_pagos.sql', 'utf8'));
   U.lector = '40000000-0000-4000-8000-000000000004';
   for (const [k, uid] of Object.entries(U)) {
     await db.query('insert into auth.users values($1)', [uid]);
@@ -332,4 +333,47 @@ test('compradores: busqueda por 1-C, nunca son director', async () => {
   const dirs = (await as('asesor', 'select n_orden from documentos_directores()', [], false)).rows.map(x => x.n_orden);
   assert.deepEqual(dirs, [2]); // el comprador 2-C no aparece
   await rejects(as('asesor', "select documento_registrar($1, array['contrato'], 'pdf', null, $2)", [S1, C2], false), /N° 2 a 8/);
+});
+
+// ------------------------------------------------------------------ pagos 2026-12-21
+test('pagos: solo el editor con 2FA registra; quien registra lo pone la base', async () => {
+  const ins = "insert into socio_pagos(socio_id,fecha,concepto,monto,operacion,registrado_por) values ($1,'2026-12-10','FIRMA',13200,'OP-1',$2) returning id, registrado_por, anulado";
+  await rejects(as('asesor', ins, [C2, U.asesor]), /row-level security/);
+  await rejects(as('editor', ins, [C2, U.asesor], false), /row-level security/); // sin 2FA
+  const r = (await as('editor', ins, [C2, U.asesor])).rows[0];
+  assert.equal(r.registrado_por, U.editor); // no se puede suplantar
+  assert.equal(r.anulado, false);
+  await rejects(as('editor', "insert into socio_pagos(socio_id,fecha,concepto,monto) values ($1,'2026-12-10','CUOTA',100)", [C2]), /socio_pagos_cuota_n/);
+  await rejects(as('editor', "insert into socio_pagos(socio_id,fecha,concepto,monto) values ($1,'2026-12-10','FIRMA',0)", [C2]), /check/);
+  await rejects(as('editor', "insert into socio_pagos(socio_id,fecha,concepto,monto) values ($1,'2026-12-10','REGALO',10)", [C2]), /check/);
+  const nace = (await as('editor', "insert into socio_pagos(socio_id,fecha,concepto,monto,anulado,anulado_motivo) values ($1,'2026-12-10','OTRO',10,true,'ya anulado') returning anulado, anulado_motivo", [C2])).rows[0];
+  assert.deepEqual([nace.anulado, nace.anulado_motivo], [false, null]); // un pago nace valido
+  assert.equal((await as('editor', 'select count(*)::int n from socio_pagos where socio_id = $1', [C2])).rows[0].n, 2);
+  assert.equal((await as('asesor', 'select count(*)::int n from socio_pagos', [])).rows[0].n, 0); // el comercial no ve pagos
+});
+
+test('pagos: no se editan ni se borran; solo se anulan una vez y con motivo', async () => {
+  const id = (await as('editor', "select id from socio_pagos where operacion = 'OP-1'")).rows[0].id;
+  await rejects(as('editor', 'update socio_pagos set monto = 1 where id = $1', [id]), /no se modifica/);
+  await rejects(as('editor', 'update socio_pagos set anulado = true, monto = 1, anulado_motivo = $2 where id = $1', [id, 'error de monto']), /no se modifica/);
+  await rejects(as('editor', "update socio_pagos set anulado = true, anulado_motivo = 'x' where id = $1", [id]), /socio_pagos_anulacion/);
+  await rejects(as('editor', 'delete from socio_pagos where id = $1', [id]), /permission denied/);
+  const sin2fa = await as('editor', "update socio_pagos set anulado = true, anulado_motivo = 'monto mal digitado' where id = $1", [id], false);
+  assert.equal(sin2fa.affectedRows, 0); // sin 2FA la politica no deja tocar la fila
+  assert.equal((await as('editor', 'select anulado from socio_pagos where id = $1', [id])).rows[0].anulado, false);
+  const a = (await as('editor', "update socio_pagos set anulado = true, anulado_motivo = '  monto mal digitado ' where id = $1 returning anulado_motivo, anulado_en", [id])).rows[0];
+  assert.equal(a.anulado_motivo, 'monto mal digitado');
+  assert.ok(a.anulado_en);
+  await rejects(as('editor', "update socio_pagos set anulado_motivo = 'otro motivo distinto' where id = $1", [id]), /ya está anulado/);
+  const aud = (await db.query("select accion from matriz_auditoria where tabla = 'socio_pagos' and registro_id = $1 order by id", [id])).rows;
+  assert.deepEqual(aud.map(x => x.accion), ['insert', 'update']);
+});
+
+test('pagos: al eliminar a la persona, sus pagos quedan en la copia del historial', async () => {
+  const v = (await db.query('select version from socios where id = $1', [C2])).rows[0].version;
+  await as('editor', "select matriz_eliminar_socio($1,$2,'desistio, se devolvio el dinero','2-C')", [C2, v]);
+  const copia = (await db.query('select copia from socios_eliminados where socio_id = $1', [C2])).rows[0].copia;
+  assert.equal(copia.pagos.length, 2);
+  assert.ok(copia.pagos.some(p => p.anulado && p.anulado_motivo === 'monto mal digitado'));
+  assert.equal((await db.query('select count(*)::int n from socio_pagos where socio_id = $1', [C2])).rows[0].n, 0);
 });
