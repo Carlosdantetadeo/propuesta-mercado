@@ -95,7 +95,7 @@ import '../../styles/admin.css';
       <select id="etapa"><option value="">Todas las etapas</option></select>
       <label class="check"><input type="checkbox" id="solo-pend" /> Solo con pendientes</label>
       <span class="count" id="count"></span>
-      <button class="btn sm" id="btn-export">Exportar Excel ↓</button>
+      <button class="btn sm" id="btn-export">Reportes Excel ↓</button>
       <button class="btn sm primary" id="btn-nuevo">+ Nuevo comprador</button>
     </div>
 
@@ -230,6 +230,15 @@ import '../../styles/admin.css';
   </div>
 
   <!-- ELIMINADOS -->
+  <div id="reportes" class="modal-bg" hidden>
+    <div class="modal" style="max-height:92dvh;overflow-y:auto">
+      <h2>Reportes para Excel</h2>
+      <p class="sub" id="rep-filtro"></p>
+      <ul class="rep-lista" id="rep-lista"></ul>
+      <div class="foot"><button type="button" class="btn" id="rep-close">Cerrar</button></div>
+    </div>
+  </div>
+
   <div id="elims" class="modal-bg" hidden>
     <div class="modal wide" style="max-height:92dvh;overflow-y:auto">
       <h2>Historial de eliminados</h2>

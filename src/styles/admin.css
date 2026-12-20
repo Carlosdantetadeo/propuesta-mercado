@@ -384,3 +384,11 @@ label.cargando::after{content:" subiendo…"}
 .hint-calc{margin:0;align-self:end;font-size:12px;color:var(--muted);line-height:1.4}
 .elim-aviso{font-size:13px;line-height:1.5;margin:0 0 12px;padding:10px 12px;border-radius:9px;background:var(--redbg);color:var(--red-ink)}
 .drawer-foot #f-eliminar{margin-right:auto}
+
+/* reportes */
+.rep-lista{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:8px}
+.rep-lista button{width:100%;text-align:left;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 13px;border:1px solid #e3e5e0;border-radius:10px;background:#fff;cursor:pointer;font:inherit}
+.rep-lista button:hover{border-color:#f07a24;background:#fff8f2}
+.rep-lista b{display:block;font-size:14px}
+.rep-lista small{display:block;color:#6b7068;font-size:12px;margin-top:2px}
+.rep-lista .dl{color:#f07a24;font-weight:700;white-space:nowrap}

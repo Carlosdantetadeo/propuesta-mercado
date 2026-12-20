@@ -43,3 +43,69 @@ test('etapas y alertas', () => {
   for (const esperado of ['DNI faltante o inválido', 'Casado/a: faltan datos del cónyuge', 'Sin locales asignados', 'DNI vencido', 'Falta dirección'])
     assert.ok(a.includes(esperado), esperado);
 });
+
+// ------------------------------------------------------------------ reportes
+import { aCSV, reporte, reporteCobranza, reporteCronograma, reporteLocales, reporteMatriz, reporteResumen } from '../../src/lib/matriz/reportes';
+
+const loc = (codigo: string, precio: number) => ({ orden: 1, codigo, area: 9, coeficiente: 0.00098, rubro: null, ubicacion: 'CENTRO', precio });
+const persona = (n: number, tipo: Socio['tipo_socio'], extra: Partial<Socio> = {}): Socio => ({
+  id: `${tipo}${n}`, n_orden: n, tipo_socio: tipo, item: null, nombre: `PERSONA ${tipo} ${n}`, dni: '12345678', copia_dni: true,
+  fecha_nacimiento: null, dni_caducidad: null, dni_no_caduca: true, telefono: '999', direccion: 'CALLE 1', estado_civil: 'SOLTERO',
+  conyuge_nombre: null, conyuge_dni: null, cocomprador_nombre: null, cocomprador_dni: null, forma_pago: 'CUOTAS', ciudad: 'LIMA',
+  distrito: 'COMAS', rubro: 'FRUTAS', mercado_actual: null, tipo_comprador: 'COMERCIANTE', fecha_registro: null, aporte: 0, descuento: 0,
+  pago_anticipado: 1000, contrato_10: 6000, pago_3_meses: 7000, fecha_pago_3_meses: null, n_cuotas: 2, inicio_cuotas: '2028-01-30',
+  separacion_monto: null, separacion_fecha: null, observaciones: null, version: 1, locales: [loc(`A-${n}0`, 60000)], firmas: firmasVacias(), ...extra,
+});
+const LISTA = [
+  persona(2, 'COMPRADOR', { contrato_10: 12000, pago_3_meses: 13000, firmas: { ...firmasVacias(), cita_contrato: '2026-11-10T15:00:00Z', contrato_firmado: true } }),
+  persona(1, 'COMPRADOR', { forma_pago: 'CONTADO', n_cuotas: null, inicio_cuotas: null, firmas: { ...firmasVacias(), cita_contrato: '2026-12-01T10:00:00Z' } }),
+  persona(9, 'A', { locales: [loc('A-9', 60000), loc('A-11', 50000)], firmas: { ...firmasVacias(), cita_contrato: '2026-12-15T10:00:00Z' } }),
+  persona(3, 'B', { inicio_cuotas: '2028-02-15' }),
+];
+const P2 = { ...P, moneda: 'USD' } as Parametros;
+
+test('reporte matriz: socios primero, n-C, y % de cada pago segun categoria', () => {
+  const f = reporteMatriz(LISTA, P2);
+  assert.ok(!f[0].some(c => String(c).includes('10%')), 'los titulos ya no dicen 10%');
+  assert.deepEqual(f.slice(1).map(x => [x[0], x[19]]), [['3', '10%'], ['9', '10%'], ['1-C', '20%'], ['2-C', '20%']]);
+  assert.equal(f[3][12], 'AL CONTADO');
+});
+
+test('reporte resumen: una fila por categoria presente mas el total', () => {
+  const f = reporteResumen(LISTA, P2);
+  const filas = f.filter(x => typeof x[1] === 'number');
+  assert.deepEqual(filas.map(x => [x[0], x[1], x[2]]), [['Socio A', 1, 2], ['Socio B', 1, 1], ['Comprador', 2, 2], ['TOTAL', 4, 5]]);
+  assert.equal(filas.at(-1)![5], 290000); // vendido
+  assert.equal(filas.at(-1)![13], 1); // al contado
+});
+
+test('reporte cobranza: firma + 3 meses, contado a la firma, sin cita al final', () => {
+  const f = reporteCobranza(LISTA, P2, '2026-12-20T12:00:00Z');
+  const filas = f.slice(1).filter(x => x.length > 1);
+  assert.deepEqual(filas.map(x => [x[0], x[9], x[11], x[12]]), [
+    ['1-C', '01/12/2026', -19, 'Venció: verificar si pagó'],
+    ['2-C', '10/02/2027', 52, 'Al día'],
+    ['9', '15/03/2027', 85, 'Al día'],
+    ['3', '', '', 'Sin fecha de firma'],
+  ]);
+});
+
+test('reporte cronograma: suma por mes y por categoria; contado no suma', () => {
+  const f = reporteCronograma(LISTA, P2);
+  assert.deepEqual(f[0].slice(0, 6), ['Mes', 'Personas que pagan', 'Total cuotas del mes', 'Cuotas Socio A', 'Cuotas Socio B', 'Cuotas Comprador']);
+  const meses = f.slice(1).filter(x => x.length > 1);
+  assert.deepEqual(meses.map(x => [x[0], x[1]]), [['01/2028', 2], ['02/2028', 3], ['03/2028', 1]]);
+  const total = meses.reduce((a, x) => a + (x[2] as number), 0);
+  assert.equal(Math.round(total * 100) / 100, meses.at(-1)!.at(-1));
+});
+
+test('reporte locales: orden natural de puestos, titular y total', () => {
+  const f = reporteLocales(LISTA);
+  assert.deepEqual(f.slice(1, 6).map(x => [x[0], x[6]]), [['A-9', '9'], ['A-10', '1-C'], ['A-11', '9'], ['A-20', '2-C'], ['A-30', '3']]);
+  assert.equal(f.at(-1)![5], 290000);
+});
+
+test('csv: BOM, punto y coma y comillas; nombre del archivo con fecha', () => {
+  assert.equal(aCSV([['a;b', 'c"d', 1], ['x']]), '\uFEFF"a;b";"c""d";1\r\nx');
+  assert.equal(reporte('firmas', LISTA, P2, '2026-12-20T00:00:00Z').archivo, 'reporte-firmas-2026-12-20.csv');
+});

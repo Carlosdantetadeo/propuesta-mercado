@@ -7,6 +7,7 @@ import {
   alertas, codigoOrden, cronograma, ESTADOS_CIVILES, ETAPAS, etapa, etiquetaTipo, firmasVacias, mismoGrupo, pctInicial, resumen,
   type Firmas, type Parametros, type Socio,
 } from './calculo';
+import { aCSV, reporte, REPORTES, type IdReporte } from './reportes';
 import { ConflictoError, DemoRepo, SupabaseRepo, type DatosSocio, type LocalInput, type MatrizRepo, type PuestoRef } from './repo';
 
 // ------------------------------------------------------------------ utilidades
@@ -498,25 +499,26 @@ async function guardarParametros() {
   } catch (e: any) { err('params-err', e?.message || String(e)); }
 }
 
-// ================================================================== exportar
-function exportar() {
-  const celda = (v: unknown) => { const s = String(v ?? ''); return /[",;\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-  const cab = ['N° orden', 'Tipo', 'Nombre', 'DNI', 'Teléfono', 'Dirección', 'Distrito', 'Estado civil', 'Cónyuge', 'DNI cónyuge',
-    'Co-comprador', 'DNI co-comprador', 'Forma de pago',
-    'Rubro', 'Locales', 'Precio total', 'Descuento', 'Precio final', 'Pago anticipado', 'Contrato 10%', '10% 3 meses',
-    'Monto a financiar', 'N° cuotas', 'Inicio cuotas', 'Cuota mensual', 'Etapa', 'Pendientes'];
-  const filas = filtrados().map(s => {
-    const r = resumen(s, params);
-    return [codigoOrden(s), s.tipo_socio, s.nombre, s.dni, s.telefono, s.direccion, s.distrito, s.estado_civil, s.conyuge_nombre, s.conyuge_dni,
-      s.cocomprador_nombre, s.cocomprador_dni, s.forma_pago,
-      s.rubro, s.locales.map(l => l.codigo).join(' / '), r.precio_total, s.descuento, r.precio_final, s.pago_anticipado, s.contrato_10,
-      s.pago_3_meses, r.monto_financiar, s.n_cuotas, s.inicio_cuotas, r.cuota_mensual, ETAPAS[etapaIdx(s)].label, alertas(s, params).join(' · ')];
-  });
-  const csv = '﻿' + [cab, ...filas].map(f => f.map(celda).join(';')).join('\r\n');
+// ================================================================== reportes
+function abrirReportes() {
+  const lista = filtrados();
+  const tipo = document.querySelector('#tipo-seg button.on')?.textContent || 'Todos';
+  const otros = [$<HTMLSelectElement>('etapa').value && 'etapa', $<HTMLInputElement>('solo-pend').checked && 'solo con pendientes',
+    $<HTMLInputElement>('q').value.trim() && 'búsqueda'].filter(Boolean);
+  $('rep-filtro').textContent = `Se descargan las ${lista.length} personas que ves en la tabla (${tipo}${otros.length ? ' · ' + otros.join(', ') : ''}). `
+    + 'Cambia el filtro antes para obtener otro grupo.';
+  $('rep-lista').innerHTML = REPORTES.map(r => `<li><button type="button" data-rep="${r.id}"><span><b>${esc(r.nombre)}</b>
+    <small>${esc(r.detalle)}</small></span><span class="dl">Descargar ↓</span></button></li>`).join('');
+  show('reportes');
+}
+
+function descargarReporte(id: IdReporte) {
+  const { archivo, filas } = reporte(id, filtrados(), params);
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-  a.download = `matriz-socios-${new Date().toISOString().slice(0, 10)}.csv`;
-  document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(a.href);
+  a.href = URL.createObjectURL(new Blob([aCSV(filas)], { type: 'text/csv;charset=utf-8' }));
+  a.download = archivo;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  toast(`Descargado: ${archivo}`);
 }
 
 // ================================================================== eventos
@@ -550,12 +552,17 @@ $('rows').addEventListener('click', e => {
   const s = socios.find(x => x.id === id); if (s) abrirFicha(s);
 });
 $('btn-nuevo').addEventListener('click', () => abrirFicha(nuevoSocio()));
-$('btn-export').addEventListener('click', exportar);
+$('btn-export').addEventListener('click', abrirReportes);
+$('rep-close').addEventListener('click', () => show('reportes', false));
+$('rep-lista').addEventListener('click', e => {
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-rep]');
+  if (b) descargarReporte(b.dataset.rep as IdReporte);
+});
 
 form().addEventListener('submit', e => { e.preventDefault(); guardar(); });
 form().querySelectorAll('[data-cerrar]').forEach(b => b.addEventListener('click', cerrarFicha));
 $('ficha').addEventListener('click', e => { if (e.target === $('ficha')) cerrarFicha(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('elim').hidden) show('elim', false); else if (!$('elims').hidden) show('elims', false); else if (!$('params').hidden) show('params', false); else if (!$('ficha').hidden) cerrarFicha(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('reportes').hidden) show('reportes', false); else if (!$('elim').hidden) show('elim', false); else if (!$('elims').hidden) show('elims', false); else if (!$('params').hidden) show('params', false); else if (!$('ficha').hidden) cerrarFicha(); } });
 form().addEventListener('input', e => {
   const t = e.target as HTMLInputElement;
   if (['estado_civil', 'tipo_socio', 'forma_pago', 'cocomprador_nombre'].includes(t.name)) toggleConyuge();
