@@ -159,6 +159,17 @@ def firma_conyuge_despues(p_dni, linea_puntos):
     for n in nuevos:
         ancla.addnext(n)
         ancla = n
+    # si el parrafo del DNI cierra la seccion a dos columnas, el cierre pasa a un parrafo vacio
+    # despues del conyuge: su firma queda en la columna del comprador y no debajo del vendedor
+    # (va aparte para que docxtemplater no se lleve la seccion al quitar el bloque sin conyuge)
+    ppr = p_dni.find(q('pPr'))
+    sect = ppr.find(q('sectPr')) if ppr is not None else None
+    if sect is not None:
+        cierre = etree.Element(q('p'))
+        cppr = copy.deepcopy(ppr)
+        cierre.append(cppr)
+        ppr.remove(sect)
+        ancla.addnext(cierre)
 
 
 def firmas_dos_titulares(root, excepto=()):

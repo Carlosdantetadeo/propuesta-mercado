@@ -73,6 +73,24 @@ function paginar(d: Document, info: Seccion[]) {
     if (p) p.style.breakBefore = 'column';
   }
 
+  // 0a. cuadros de firma de la derecha: flotan a la derecha y las firmas de la izquierda
+  // (EL VENDEDOR) quedan a su lado, como en Word; asi la hoja de firmas no se alarga
+  const it3 = d.createTreeWalker(wrap, NodeFilter.SHOW_TEXT);
+  const der: Text[] = [];
+  while (it3.nextNode()) if ((it3.currentNode as Text).data.includes(MARCA_DERECHA)) der.push(it3.currentNode as Text);
+  for (const t of der) {
+    t.data = t.data.split(MARCA_DERECHA).join('');
+    const tabla = t.parentElement?.closest('table') as HTMLElement | null;
+    if (!tabla) continue;
+    tabla.style.float = 'right';
+    tabla.style.marginLeft = '6mm';
+    tabla.style.position = 'relative';
+    tabla.style.zIndex = '1';
+    // no ocupa alto en el flujo: el bloque de dos columnas de EL VENDEDOR (que no se acomoda
+    // junto a un flotante) sube a su lado; el vendedor va en la mitad izquierda
+    tabla.style.marginBottom = `-${Math.ceil(tabla.getBoundingClientRect().height)}px`;
+  }
+
   // 0b. cortes de pagina de Word: el bloque (fila de tabla o parrafo) donde empieza cada hoja
   const it2 = d.createTreeWalker(wrap, NodeFilter.SHOW_TEXT);
   const textosPag: Text[] = [];
@@ -306,6 +324,8 @@ const NS = {
  */
 const MARCA_COLUMNA = '⁣COL⁣';
 const MARCA_PAGINA = '⁣PAG⁣';
+/** Cuadro de firma que en Word va a la derecha (EL COMPRADOR): en la vista flota a la derecha. */
+const MARCA_DERECHA = '⁣DER⁣';
 
 function cuadrosEnLinea(xml: string): string {
   const dom = new DOMParser().parseFromString(xml, 'application/xml');
@@ -341,9 +361,11 @@ function cuadrosEnLinea(xml: string): string {
     const ancho = Math.max(1000, Math.round(+(ext?.getAttribute('cx') || 6000000) / 635));
     let sangria = 0;
     const ph = ancla?.getElementsByTagNameNS(NS.wp, 'positionH')[0];
-    if (ph?.getAttribute('relativeFrom') === 'column') {
-      sangria = Math.max(0, Math.round(+(ph.getElementsByTagNameNS(NS.wp, 'posOffset')[0]?.textContent || 0) / 635));
-    }
+    const relH = ph?.getAttribute('relativeFrom');
+    const offH = Math.round(+(ph?.getElementsByTagNameNS(NS.wp, 'posOffset')[0]?.textContent || 0) / 635);
+    // a mas de 4 cm del margen: es la columna derecha de una hoja de firmas (va al lado, no debajo)
+    const derecha = (relH === 'column' || relH === 'margin') && offH > 2268;
+    if (relH === 'column' && !derecha) sangria = Math.max(0, offH);
     const spPr = choice.getElementsByTagNameNS(NS.wps, 'spPr')[0];
     const relleno = spPr && [...spPr.children].find(c => c.localName === 'solidFill')?.getElementsByTagNameNS(NS.a, 'srgbClr')[0]?.getAttribute('val');
 
@@ -362,11 +384,26 @@ function cuadrosEnLinea(xml: string): string {
     tbl.appendChild(pr);
     const grid = el('tblGrid'); grid.appendChild(conAttr('gridCol', { w: String(ancho) })); tbl.appendChild(grid);
     const tr = el('tr'), tc = el('tc'), tcPr = el('tcPr');
+    // cuadro vacio con borde (p. ej. recuadro de huella): conserva su alto de Word, si no se
+    // ve como una raya
+    if (conLinea && !contenido.textContent?.trim()) {
+      const trPr = el('trPr');
+      trPr.appendChild(conAttr('trHeight', { val: String(Math.round(+(ext?.getAttribute('cy') || 0) / 635)), hRule: 'exact' }));
+      tr.appendChild(trPr);
+    }
     tcPr.appendChild(conAttr('tcW', { w: String(ancho), type: 'dxa' }));
     if (relleno) tcPr.appendChild(conAttr('shd', { val: 'clear', color: 'auto', fill: relleno }));
     tc.appendChild(tcPr);
     for (const c of [...contenido.childNodes]) tc.appendChild(c);
     if ((tc.lastElementChild as Element | null)?.localName !== 'p') tc.appendChild(el('p'));
+    if (derecha) {
+      const p1 = [...tc.children].find(c => c.localName === 'p');
+      if (p1) {
+        const r = el('r'), t = el('t'); t.textContent = MARCA_DERECHA; r.appendChild(t);
+        const pPr = [...p1.children].find(c => c.localName === 'pPr');
+        p1.insertBefore(r, pPr ? pPr.nextSibling : p1.firstChild);
+      }
+    }
     tr.appendChild(tc); tbl.appendChild(tr);
 
     // quitar el cuadro flotante (su run completo) y poner la tabla despues del parrafo
