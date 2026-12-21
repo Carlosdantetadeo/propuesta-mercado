@@ -12,7 +12,8 @@ export type FilaSocio = {
   distrito: string | null; locales: string[]; estado_civil: string | null; tiene_conyuge: boolean;
   anexo_firmado: boolean; contrato_firmado: boolean; cita_contrato: string | null;
 };
-export type Perfil = { rol: 'admin' | 'asesor'; nombre: string; editor: boolean };
+export type FilaConstancia = { id: string; n_orden: number; tipo_socio: string; item: string | null; nombre: string; dni: string | null; estado_civil: string | null };
+export type Perfil ={ rol: 'admin' | 'asesor'; nombre: string; editor: boolean };
 export type Plantilla = { archivo: string; actualizado: string | null };
 
 export interface DocsRepo {
@@ -25,6 +26,8 @@ export interface DocsRepo {
   registrar(id: string, docs: TipoDoc[], formato: 'pdf' | 'word', fechaFirma: string, directorId: string): Promise<void>;
   /** Socios N° 2 a 8, que pueden firmar como director (cargo null si falta el estado civil). */
   directores(): Promise<(Omit<Director, 'cargo'> & { n_orden: number; cargo: Director['cargo'] | null })[]>;
+  /** Constancias de accionista en bloque: datos completos de los socios A/B/C elegidos (queda registrado). */
+  constancias(ids: string[], fecha: string): Promise<FilaConstancia[]>;
   plantilla(archivo: string): Promise<ArrayBuffer>;
   plantillas(): Promise<Plantilla[]>;
   subirPlantilla(archivo: string, f: File): Promise<void>;
@@ -62,6 +65,12 @@ export class SupabaseDocsRepo implements DocsRepo {
     const { data, error } = await this.sb.rpc('documentos_directores');
     if (error) throw new Error(error.message);
     return (data || []) as any[];
+  }
+  async constancias(ids: string[], fecha: string) {
+    const { data, error } = await this.sb.rpc('constancias_accionista', { p_socios: ids, p_fecha: fecha });
+    if (error) throw new Error(/constancias_accionista/.test(error.message)
+      ? 'Falta aplicar en Supabase la migración 202612210003_constancia_accionista.sql.' : error.message);
+    return (data || []) as FilaConstancia[];
   }
   async plantilla(archivo: string) {
     if (!this.cache.has(archivo)) {
@@ -112,6 +121,12 @@ export class DemoDocsRepo implements DocsRepo {
       id: s.id, n_orden: s.n_orden, nombre: s.nombre, dni: s.dni || '',
       cargo: /A$/.test(s.estado_civil || '') ? 'Directora' as const : /O$/.test(s.estado_civil || '') ? 'Director' as const : null,
     }));
+  }
+  async constancias(ids: string[]) {
+    const { socios } = await this.base.cargar();
+    return socios.filter(s => ids.includes(s.id) && ['A', 'B', 'C'].includes(s.tipo_socio || ''))
+      .sort((a, b) => a.n_orden - b.n_orden)
+      .map(s => ({ id: s.id, n_orden: s.n_orden, tipo_socio: s.tipo_socio!, item: s.item, nombre: s.nombre, dni: s.dni, estado_civil: s.estado_civil }));
   }
   async plantilla(archivo: string) {
     if (this.subidas.has(archivo)) return this.subidas.get(archivo)!;

@@ -3,6 +3,7 @@ import { supabase } from '../supabase';
 import { codigoOrden, etiquetaTipo, type Parametros, type Socio } from '../matriz/calculo';
 import { DOCUMENTOS, datosPlantilla, faltantes, type Director, type TipoDoc } from './datos';
 import { descargar, errorPlantilla, llenarPlantilla, vistaPrevia } from './generar';
+import { iniciarConstancias } from './constancias';
 import { DemoDocsRepo, SupabaseDocsRepo, type DocsRepo, type FilaSocio, type Perfil } from './repo';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -275,5 +276,24 @@ document.querySelectorAll('[data-logout]').forEach(b => b.addEventListener('clic
   if (supabase) await supabase.auth.signOut();
   location.reload();
 }));
+
+// constancias de accionista en bloque: usan la misma vista previa / impresion
+iniciarConstancias({
+  repo: () => repo,
+  fechaHoy: hoy,
+  abrirVista: (titulo) => {
+    show('preview'); show('prev-load');
+    $('prev-load').textContent = 'Preparando constancias…';
+    $<HTMLButtonElement>('prev-print').disabled = true;
+    document.body.style.overflow = 'hidden';
+    $('prev-tabs').innerHTML = `<button data-tab="0" class="on">${titulo}</button>`;
+    const cont = $('prev-frames'); cont.innerHTML = '';
+    const f = document.createElement('iframe');
+    f.title = 'Constancias';
+    cont.appendChild(f);
+    return f;
+  },
+  listaVista: () => { show('prev-load', false); $<HTMLButtonElement>('prev-print').disabled = false; },
+});
 
 iniciar();

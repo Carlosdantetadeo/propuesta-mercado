@@ -37,6 +37,7 @@ import '../../styles/admin.css';
       <nav class="nav"><a href="/gestion/matriz" data-solo-admin hidden>Matriz</a><a href="/gestion/documentos" class="on">Documentos</a><a href="/gestion/firmas">Firmas</a></nav>
       <div class="account">
         <span id="who" class="badge-admin">—</span>
+        <button id="btn-constancias" class="btn sm primary">Constancias en bloque</button>
         <button id="btn-plantillas" class="btn sm" hidden>Plantillas</button>
         <button data-logout class="btn sm">Salir</button>
       </div>
@@ -113,6 +114,57 @@ import '../../styles/admin.css';
       <div class="foot"><button type="button" class="btn" id="plant-close">Cerrar</button></div>
     </div>
   </div>
+
+  <!-- constancias de accionista en bloque -->
+  <div id="constancias" class="modal-bg" hidden>
+    <div class="modal wide ca">
+      <h2>Constancias de accionista en bloque</h2>
+      <p class="sub">Socios A, B y C. Marca uno por uno, todos o un grupo: sale una hoja por socio en una sola impresión. Cada constancia queda registrada.</p>
+      <p id="ca-err" class="err" hidden></p>
+      <div class="ca-opc">
+        <label class="ca-f">Fecha<input id="ca-fecha" type="date" /></label>
+        <label class="ca-chk"><input id="ca-dia-blanco" type="checkbox" /> Dejar el día en blanco (se escribe a mano)</label>
+      </div>
+      <div class="ca-filtros">
+        <input id="ca-q" type="search" placeholder="Buscar por nombre, N° o puesto…" autocomplete="off" />
+        <div id="ca-tipos" class="ca-tipos"><button data-tipo="" class="on">Todos</button><button data-tipo="A">A</button><button data-tipo="B">B</button><button data-tipo="C">C</button></div>
+      </div>
+      <div class="ca-barra">
+        <label class="ca-chk"><input id="ca-todos" type="checkbox" /> Marcar todos los de la lista</label>
+        <button type="button" class="link" id="ca-ninguno">Quitar todos</button>
+      </div>
+      <ul id="ca-lista" class="ca-lista"></ul>
+      <div class="foot">
+        <span id="ca-cuenta" class="ca-cuenta"></span>
+        <button type="button" class="btn" id="ca-cerrar">Cerrar</button>
+        <button type="button" class="btn primary" id="ca-imprimir" disabled>Ver e imprimir</button>
+      </div>
+    </div>
+  </div>
+
+  <style is:global>
+    .modal.ca{width:min(640px,100%);max-height:calc(100dvh - 40px);display:flex;flex-direction:column}
+    .ca .modal-scroll{overflow:auto}
+    .ca-opc,.ca-filtros,.ca-barra{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-bottom:10px}
+    .modal .ca-f{display:flex;align-items:center;gap:8px;margin:0}
+    .modal .ca-f input{width:auto;margin:0;padding:8px 10px}
+    .modal .ca-chk{display:flex;align-items:center;gap:8px;margin:0;font-weight:500;cursor:pointer}
+    .modal .ca-chk input,.ca-lista input{display:inline-block;width:18px;height:18px;margin:0;padding:0;accent-color:var(--brand)}
+    .modal .ca-filtros input[type=search]{flex:1 1 220px;margin:0;width:auto;padding:9px 12px}
+    .ca-tipos{display:flex;gap:4px}
+    .ca-tipos button{font:inherit;font-size:13px;font-weight:600;border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 12px;cursor:pointer}
+    .ca-tipos button.on{background:var(--brand);border-color:var(--brand);color:#fff}
+    .ca-lista{list-style:none;margin:0;padding:0;overflow:auto;flex:1 1 auto;min-height:160px;border:1px solid var(--line2);border-radius:10px}
+    .ca-lista li label{display:flex;align-items:center;gap:10px;margin:0;padding:8px 12px;border-bottom:1px solid var(--line2);cursor:pointer;font-weight:400}
+    .ca-lista li:last-child label{border-bottom:0}
+    .ca-lista li label:hover{background:#fafaf7}
+    .ca-lista .n{min-width:30px;font-weight:700;font-size:13px}
+    .ca-lista .t{font-size:11px;font-weight:700;border-radius:6px;background:#f1f3ef;padding:2px 7px}
+    .ca-lista .nom{display:flex;flex-direction:column;font-size:13.5px;min-width:0}
+    .ca-lista small{color:var(--muted);font-size:12px}
+    .ca-lista .vacio{padding:14px;color:var(--muted);font-size:13px}
+    .ca-cuenta{margin-right:auto;font-size:13px;color:var(--muted);align-self:center}
+  </style>
 
   <script>
     import '../../lib/documentos/app';
