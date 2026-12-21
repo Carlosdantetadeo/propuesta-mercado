@@ -269,6 +269,11 @@ function paginar(d: Document, info: Seccion[]) {
     k++;
   }
 
+  // 3b. firmas alineadas: "EL VENDEDOR" y "EL COMPRADOR" (uno al lado del otro) empiezan a la
+  // misma altura, y sus lineas punteadas tambien (en el Word quedan un poco desfasadas). Va al
+  // final: ajustar la hoja (zoom, renglones vacios) cambia las alturas
+  alinearFirmas(wrap);
+
   // 4. numeracion "n | total" (los pies del Word quedaban solo en la primera hoja)
   const todas = hojas();
   todas.forEach((s, i) => {
@@ -279,6 +284,92 @@ function paginar(d: Document, info: Seccion[]) {
     s.appendChild(pie);
   });
   return todas.length;
+}
+
+function alinearFirmas(wrap: HTMLElement) {
+  const ps = [...wrap.querySelectorAll<HTMLElement>('p')];
+  const txt = (p: HTMLElement) => (p.textContent || '').replace(/\s+/g, ' ').trim();
+  const top = (e: HTMLElement) => e.getBoundingClientRect().top;
+  const izq = (e: HTMLElement) => e.getBoundingClientRect().left;
+  // base de la primera letra (para lineas punteadas de distinto tamano de letra)
+  const base = (e: HTMLElement) => {
+    const w = e.ownerDocument.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+    let n: Text | null;
+    while ((n = w.nextNode() as Text | null) && !n.data.trim());
+    if (!n) return e.getBoundingClientRect().bottom;
+    const r = e.ownerDocument.createRange(), i = n.data.search(/\S/);
+    r.setStart(n, i); r.setEnd(n, i + 1);
+    return r.getBoundingClientRect().bottom;
+  };
+  const esPuntos = (p: HTMLElement) => /^[.…]{8,}$/.test(txt(p).replace(/\s/g, ''));
+  // mueve el elemento d px (positivo baja, negativo sube). Solo se mueve el lado del comprador:
+  // si creciera la columna del vendedor, el navegador reacomoda las columnas y un bloque de
+  // firma salta al otro lado
+  const mover = (e: HTMLElement, d: number) => {
+    if (Math.abs(d) < 0.5) return;
+    if (d > 0) e.style.paddingTop = `${(parseFloat(e.style.paddingTop) || 0) + d}px`;
+    else e.style.marginTop = `${(parseFloat(e.style.marginTop) || 0) + d}px`;
+  };
+  // b (y lo que sigue en su columna) se mueve hasta quedar a la altura de a. Primero cambiando
+  // espacios; si eso hace que el navegador reacomode las columnas (un bloque cambia de lado),
+  // se deshace y el bloque solo se desplaza en la vista (sin cambiar alturas).
+  const nivelar = (a: HTMLElement, b: HTMLElement, medir = top) => {
+    const zona = (b.closest('article') || b.closest('section')) as HTMLElement;
+    const lados = () => [...zona.querySelectorAll<HTMLElement>('p')].map(p => Math.round(izq(p) / 50)).join();
+    const f = b.closest('table') as HTMLElement | null;
+    // desplazar solo en la vista (no cambia alturas): b y lo que le sigue en su columna o cuadro
+    const correr = (d: number) => {
+      if (f && f.style.float === 'right' && f.querySelector('p') === b) { f.style.top = `${(parseFloat(f.style.top) || 0) + d}px`; return; }
+      const x = izq(b) - 5;
+      for (const p of ps.slice(ps.indexOf(b)).filter(p => (f && f.style.float === 'right' ? f.contains(p) : zona.contains(p)) && izq(p) >= x)) {
+        p.style.position = 'relative';
+        p.style.top = `${(parseFloat(p.style.top) || 0) + d}px`;
+      }
+    };
+    // se repite: con la hoja achicada (zoom) cada ajuste corrige solo una parte
+    const repetir = (paso: (d: number) => void) => {
+      for (let i = 0; i < 6; i++) {
+        const d = medir(a) - medir(b);
+        if (Math.abs(d) < 1) break;
+        paso(d);
+      }
+    };
+    // en el cuadro flotante (EL COMPRADOR a la derecha) solo se desplaza en la vista: cambiar
+    // sus espacios lo agranda y empuja las firmas del vendedor
+    if (f && f.style.float === 'right') { repetir(correr); return; }
+    // en columnas se cambian los espacios; si el navegador reacomoda las columnas (un bloque
+    // cambia de lado), se deshace y se desplaza solo en la vista
+    const antes = lados(), estilos = [b.style.cssText, f?.style.cssText ?? ''];
+    repetir(d => mover(b, d));
+    if (lados() === antes) return;
+    b.style.cssText = estilos[0]; if (f) f.style.cssText = estilos[1];
+    repetir(correr);
+  };
+  // solo las etiquetas de firma (no las clausulas que empiezan con "EL COMPRADOR ...")
+  const vendedores = ps.filter(p => /^EL VENDEDOR( PROMMASA)?$/.test(txt(p)));
+  for (const r of ps.filter(p => /^EL COMPRADOR$/.test(txt(p)))) {
+    const l = vendedores.filter(v => izq(v) < izq(r) - 80 && v.closest('section') === r.closest('section'))
+      .sort((x, y) => Math.abs(top(x) - top(r)) - Math.abs(top(y) - top(r)))[0];
+    if (!l || Math.abs(top(l) - top(r)) > 60) continue;
+    nivelar(l, r);
+    // lineas punteadas de cada lado (la primera despues de la etiqueta, en su columna)
+    const desde = (e: HTMLElement, lado: (p: HTMLElement) => boolean) =>
+      ps.slice(ps.indexOf(e) + 1).find(p => esPuntos(p) && lado(p) && top(p) > top(e));
+    const borde = izq(r) - 40;
+    const ld = desde(l, p => izq(p) < borde), rd = desde(r, p => izq(p) >= borde);
+    if (!ld || !rd || Math.abs(top(ld) - top(rd)) > 60) continue;
+    nivelar(ld, rd, base);
+  }
+  // firmas sin etiqueta arriba (la constancia empieza con la linea punteada): se nivelan las
+  // lineas punteadas que estan una al lado de la otra
+  // (en la constancia la linea del comprador va en el mismo parrafo que su nombre: basta con
+  // que el parrafo empiece con la linea)
+  const puntos = ps.filter(p => /^[.…]{8,}/.test(txt(p).replace(/\s/g, '')));
+  for (const rd of puntos) {
+    const ld = puntos.filter(p => izq(p) < izq(rd) - 150 && p.closest('section') === rd.closest('section') && Math.abs(top(p) - top(rd)) < 30)
+      .sort((x, y) => Math.abs(top(x) - top(rd)) - Math.abs(top(y) - top(rd)))[0];
+    if (ld) nivelar(ld, rd, base);
+  }
 }
 
 // Fuentes: los Word usan Aptos (fuente de Office que los navegadores no traen) y Arial.
@@ -365,6 +456,15 @@ function cuadrosEnLinea(xml: string): string {
     if (anidado) continue;
     const parrafo = (() => { let n: Node | null = alt.parentNode; while (n && (n as Element).localName !== 'p') n = n.parentNode; return n as Element | null; })();
     if (!parrafo) continue;
+    // cuadro vacio (sin texto ni imagen, p. ej. el recuadro suelto junto a las firmas del
+    // contrato): no aporta nada y en la hoja de firmas se ve como un cuadrado raro; se quita
+    if (!contenido.textContent?.trim() && !contenido.getElementsByTagNameNS(NS.a, 'blip').length) {
+      let r: Node | null = alt;
+      while (r && (r as Element).localName !== 'r') r = r.parentNode;
+      (r || alt).parentNode!.removeChild(r || alt);
+      cambios++;
+      continue;
+    }
     const ancla = choice.getElementsByTagNameNS(NS.wp, 'anchor')[0] || choice.getElementsByTagNameNS(NS.wp, 'inline')[0];
     const ext = ancla?.getElementsByTagNameNS(NS.wp, 'extent')[0];
     const ancho = Math.max(1000, Math.round(+(ext?.getAttribute('cx') || 6000000) / 635));
@@ -393,15 +493,13 @@ function cuadrosEnLinea(xml: string): string {
     tbl.appendChild(pr);
     const grid = el('tblGrid'); grid.appendChild(conAttr('gridCol', { w: String(ancho) })); tbl.appendChild(grid);
     const tr = el('tr'), tc = el('tc'), tcPr = el('tcPr');
-    // cuadro vacio con borde (p. ej. recuadro de huella): conserva su alto de Word, si no se
-    // ve como una raya
-    if (conLinea && !contenido.textContent?.trim()) {
-      const trPr = el('trPr');
-      trPr.appendChild(conAttr('trHeight', { val: String(Math.round(+(ext?.getAttribute('cy') || 0) / 635)), hRule: 'exact' }));
-      tr.appendChild(trPr);
-    }
     tcPr.appendChild(conAttr('tcW', { w: String(ancho), type: 'dxa' }));
     if (relleno) tcPr.appendChild(conAttr('shd', { val: 'clear', color: 'auto', fill: relleno }));
+    // cuadro de firma que empieza con la linea punteada (directora del cronograma): espacio para
+    // firmar sobre la linea, que en Word queda pegada al texto de arriba
+    if (/^[\s.…]{8,}$/.test(contenido.getElementsByTagNameNS(W, 'p')[0]?.textContent || '')) {
+      const mar = el('tcMar'); mar.appendChild(conAttr('top', { w: '900', type: 'dxa' })); tcPr.appendChild(mar);
+    }
     tc.appendChild(tcPr);
     for (const c of [...contenido.childNodes]) tc.appendChild(c);
     if ((tc.lastElementChild as Element | null)?.localName !== 'p') tc.appendChild(el('p'));
