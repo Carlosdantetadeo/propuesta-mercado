@@ -26,20 +26,23 @@ const etiquetaEtapa = (s: Socio) => ETAPAS.find(e => e.id === etapa(s.firmas))!.
 /** Socios primero (por N°), luego compradores (por N°). */
 const ordenar = (l: Socio[]) => [...l].sort((a, b) => (+(a.tipo_socio === 'COMPRADOR') - +(b.tipo_socio === 'COMPRADOR')) || a.n_orden - b.n_orden);
 const dia = (hoy: string) => hoy.slice(0, 10);
+/** FECHA PAGO 3 MESES (col. BK del Excel): cita de firma + 3 meses. Sin cita o al contado no hay fecha. */
+export const fechaPago3Meses = (s: { forma_pago: string; firmas: { cita_contrato: string | null } }) =>
+  s.forma_pago === 'CONTADO' || !s.firmas.cita_contrato ? null : sumarMeses(dia(s.firmas.cita_contrato), MESES_PLAZO_20);
 
 // ------------------------------------------------------------------ 0. matriz completa
 export function reporteMatriz(lista: Socio[], p: Parametros, hoyISO = new Date().toISOString()): Celda[][] {
   const cab = ['N° orden', 'Categoría', 'Nombre', 'DNI', 'Teléfono', 'Dirección', 'Distrito', 'Estado civil', 'Cónyuge', 'DNI cónyuge',
     'Co-comprador', 'DNI co-comprador', 'Forma de pago', 'Rubro', 'Locales', 'Precio total', 'Descuento', 'Precio final',
     'Pago anticipado', '% de cada pago (firma y 3 meses)', 'Pago a la firma del contrato', '2.º pago (máx. 3 meses)',
-    'Monto a financiar / pago final', 'N° cuotas', 'Inicio cuotas', 'Cuota mensual', 'Total a pagar', 'Pagado', 'Saldo',
+    'Fecha pago 3 meses (cita + 3 meses)', 'Monto a financiar / pago final', 'N° cuotas', 'Inicio cuotas', 'Cuota mensual', 'Total a pagar', 'Pagado', 'Saldo',
     'Cuotas atrasadas', 'Etapa', 'Pendientes'];
   return [cab, ...ordenar(lista).map(s => {
     const r = resumen(s, p), e = estadoCuenta(s, s.pagos ?? [], p, hoyISO);
     return [codigoOrden(s), etiquetaTipo(s.tipo_socio), s.nombre, s.dni, s.telefono, s.direccion, s.distrito, s.estado_civil,
       s.conyuge_nombre, s.conyuge_dni, s.cocomprador_nombre, s.cocomprador_dni, s.forma_pago === 'CONTADO' ? 'AL CONTADO' : 'CUOTAS',
       s.rubro, s.locales.map(l => l.codigo).join(' / '), r.precio_total, s.descuento, r.precio_final, s.pago_anticipado,
-      `${pctInicial(s.tipo_socio)}%`, s.contrato_10, s.pago_3_meses, r.monto_financiar,
+      `${pctInicial(s.tipo_socio)}%`, s.contrato_10, s.pago_3_meses, fecha(fechaPago3Meses(s)), r.monto_financiar,
       s.forma_pago === 'CONTADO' ? '' : s.n_cuotas, fecha(s.inicio_cuotas), r.cuota_mensual || '', e.total_a_pagar, e.total_pagado, e.saldo,
       e.cuotas.atrasadas || '', etiquetaEtapa(s), alertas(s, p).join(' · ')];
   })];

@@ -7,7 +7,7 @@ import {
   alertas, codigoOrden, cronograma, ESTADOS_CIVILES, ETAPAS, etapa, etiquetaTipo, firmasVacias, mismoGrupo, pctInicial, resumen,
   type Firmas, type Parametros, type Socio,
 } from './calculo';
-import { aCSV, reporte, REPORTES, type IdReporte } from './reportes';
+import { aCSV, fechaPago3Meses, reporte, REPORTES, type IdReporte } from './reportes';
 import { conceptos, estadoCuenta, etiquetaConcepto, MEDIOS, montoSugerido, type ConceptoPago, type Pago } from './pagos';
 import { ConflictoError, DemoRepo, SupabaseRepo, type DatosSocio, type LocalInput, type MatrizRepo, type PuestoRef } from './repo';
 
@@ -267,6 +267,11 @@ function leerCondiciones() {
 
 function actualizarCalculos() {
   const c = leerCondiciones(), r = resumen(c, params);
+  const cita = campo('cita_contrato').value;
+  const f3 = fechaPago3Meses({ forma_pago: c.forma_pago, firmas: { cita_contrato: cita || null } });
+  $('f-fecha3').innerHTML = c.forma_pago === 'CONTADO' ? 'Fecha pago 3 meses: <b>no aplica (al contado)</b>'
+    : f3 ? `Fecha pago 3 meses ${c.pct}%: <b>${f3.split('-').reverse().join('/')}</b> <span class="hint">(cita de firma + 3 meses)</span>`
+    : 'Fecha pago 3 meses: <b>sin cita de firma</b> <span class="hint">(se calcula con la cita + 3 meses)</span>';
   const fila = (label: string, v: number, cls = '') => `<div class="${cls}"><span>${label}</span><b>${usd(v)}</b></div>`;
   const base = [
     fila('Precio total (IGV inc.)', r.precio_total), fila('Descuento', -c.descuento),

@@ -167,7 +167,7 @@ import '../../styles/admin.css';
             <label class="f">Forma de pago<select name="forma_pago"><option value="CUOTAS">En cuotas</option><option value="CONTADO">Al contado</option></select></label>
             <label class="f"><span id="lbl-contrato">10% a la firma del contrato ($)</span><input name="contrato_10" type="number" min="0" step="0.01" /></label>
             <label class="f"><span id="lbl-3meses">10% en máx. 3 meses ($)</span><input name="pago_3_meses" type="number" min="0" step="0.01" /></label>
-            <p class="f hint-calc">Fecha límite del 2.º pago: <b>se calcula sola</b> al emitir el contrato (fecha de firma + 3 meses).</p>
+            <p class="f hint-calc" id="f-fecha3">Fecha pago 3 meses: <b>sin cita de firma</b></p>
             <label class="f">N° de cuotas<select name="n_cuotas"><option value="">—</option><option>12</option><option>24</option><option>36</option><option>48</option><option>60</option><option>72</option></select></label>
             <label class="f">Inicio de cuotas<input name="inicio_cuotas" type="date" /></label>
             <label class="f">Fecha de separación<input name="separacion_fecha" type="date" /></label>
