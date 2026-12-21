@@ -230,7 +230,7 @@ export function alertas(s: Socio, p: Parametros, hoyISO = new Date().toISOString
   if (!s.tipo_socio) a.push('Sin tipo (socio A, B, C o comprador)');
   if (!s.locales.length) a.push('Sin locales asignados');
   if (s.locales.some(l => !l.precio)) a.push('Local con precio 0');
-  if (s.locales.some(l => l.coeficiente == null)) a.push('Local sin coeficiente (área sin regla)');
+  if (s.locales.some(l => l.coeficiente == null)) a.push(`Local sin coeficiente: ${s.locales.filter(l => l.coeficiente == null).map(l => l.area == null ? `${l.codigo} sin área en el inventario` : `${l.codigo} (${l.area} m² sin regla)`).join(', ')}`);
   const r = resumen(s, p);
   if (r.monto_financiar < 0) a.push('Monto a financiar negativo');
   if (s.forma_pago !== 'CONTADO' && r.monto_financiar > 0 && (!s.n_cuotas || !s.inicio_cuotas)) a.push('Faltan cuotas o fecha de inicio');

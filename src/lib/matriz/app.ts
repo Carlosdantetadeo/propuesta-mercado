@@ -241,7 +241,7 @@ function renderLocales() {
   $('f-locales').innerHTML = locEdit.map((l, i) => {
     const cod = l.codigo.trim().toUpperCase(), p = puestos.get(cod), dueno = cod ? duenoDe(cod) : undefined;
     const coef = p?.area != null ? coefs.get(p.area) ?? null : null;
-    const aviso = !cod ? '' : !p ? 'No existe en el inventario' : dueno ? `Ya es del N° ${codigoOrden(dueno)}` : coef == null ? 'Área sin coeficiente' : '';
+    const aviso = !cod ? '' : !p ? 'No existe en el inventario' : dueno ? `Ya es del N° ${codigoOrden(dueno)}` : p.area == null ? 'Puesto sin área (m²) en el inventario' : coef == null ? `Sin coeficiente para ${p.area} m²` : '';
     return `<tr data-i="${i}">
       <td class="code"><input list="dl-puestos" data-k="codigo" value="${esc(l.codigo)}" placeholder="A-000" ${editor ? '' : 'disabled'} /></td>
       ${aviso ? `<td class="warn" colspan="3">⚠ ${esc(aviso)}</td>` : `<td class="ro">${esc(p?.rubro || '—')}</td><td class="ro num">${p?.area ?? '—'}</td><td class="ro num">${pct(coef)}</td>`}
