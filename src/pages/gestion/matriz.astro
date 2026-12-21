@@ -141,10 +141,11 @@ import '../../styles/admin.css';
           <div id="f-conyuge" class="grid" style="margin-top:12px;padding-top:12px;border-top:1px dashed var(--line)" hidden>
             <label class="f w2">Nombre del cónyuge (firma el contrato)<input name="conyuge_nombre" maxlength="200" /></label>
             <label class="f">DNI del cónyuge<input name="conyuge_dni" maxlength="12" /></label>
+            <label class="f inline w2"><input name="conyuge_cotitular" type="checkbox" /> El cónyuge también es titular (sale con su DNI en el Anexo I, la constancia y las listas)</label>
           </div>
-          <div id="f-cocomprador" class="grid" style="margin-top:12px;padding-top:12px;border-top:1px dashed var(--line)" hidden>
-            <label class="f w2">Co-comprador (compra junto, no es cónyuge; firma el contrato)<input name="cocomprador_nombre" maxlength="200" /></label>
-            <label class="f">DNI del co-comprador<input name="cocomprador_dni" maxlength="12" /></label>
+          <div id="f-cocomprador" class="grid" style="margin-top:12px;padding-top:12px;border-top:1px dashed var(--line)">
+            <label class="f w2">Segundo titular (si son dos personas y no son esposos; firma el contrato)<input name="cocomprador_nombre" maxlength="200" /></label>
+            <label class="f">DNI del segundo titular<input name="cocomprador_dni" maxlength="12" /></label>
           </div>
         </section>
 

@@ -3,7 +3,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Parametros, Socio } from '../matriz/calculo';
 import { DemoRepo, numParams, socioDesdeVista } from '../matriz/repo';
-import { codigoOrden } from '../matriz/calculo';
+import { codigoOrden, segundoTitular } from '../matriz/calculo';
 import type { Director, TipoDoc } from './datos';
 import { accesoGestion, pedir2FA } from '../gestion/acceso';
 
@@ -12,7 +12,9 @@ export type FilaSocio = {
   distrito: string | null; locales: string[]; estado_civil: string | null; tiene_conyuge: boolean;
   anexo_firmado: boolean; contrato_firmado: boolean; cita_contrato: string | null;
 };
-export type FilaConstancia = { id: string; n_orden: number; tipo_socio: string; item: string | null; nombre: string; dni: string | null; estado_civil: string | null };
+export type FilaConstancia = { id: string; n_orden: number; tipo_socio: string; item: string | null; nombre: string; dni: string | null; estado_civil: string | null;
+  /** Segundo titular (o conyuge que tambien es titular); segundo_conyuge: es el conyuge. */
+  nombre2: string | null; dni2: string | null; segundo_conyuge: boolean };
 export type Perfil ={ rol: 'admin' | 'asesor'; nombre: string; editor: boolean };
 export type Plantilla = { archivo: string; actualizado: string | null };
 
@@ -69,8 +71,10 @@ export class SupabaseDocsRepo implements DocsRepo {
   async constancias(ids: string[], fecha: string) {
     const { data, error } = await this.sb.rpc('constancias_accionista', { p_socios: ids, p_fecha: fecha });
     if (error) throw new Error(/constancias_accionista/.test(error.message)
-      ? 'Falta aplicar en Supabase la migración 202612210003_constancia_accionista.sql.' : error.message);
-    return (data || []) as FilaConstancia[];
+      ? 'Falta aplicar en Supabase la migración 202612210004_dos_titulares.sql.' : error.message);
+    const filas = (data || []) as FilaConstancia[];
+    if (filas.length && !('nombre2' in filas[0])) throw new Error('Falta aplicar en Supabase la migración 202612210004_dos_titulares.sql (dos titulares).');
+    return filas;
   }
   async plantilla(archivo: string) {
     if (!this.cache.has(archivo)) {
@@ -103,9 +107,11 @@ export class DemoDocsRepo implements DocsRepo {
   async buscar(q: string) {
     const { socios } = await this.base.cargar();
     const Q = q.trim().toUpperCase();
-    return socios.filter(s => !Q || s.nombre.includes(Q) || codigoOrden(s) === Q || s.dni === Q || s.locales.some(l => l.codigo === Q))
+    return socios.filter(s => !Q || s.nombre.includes(Q) || (segundoTitular(s)?.nombre || '').includes(Q) || codigoOrden(s) === Q
+        || s.dni === Q || segundoTitular(s)?.dni === Q || s.locales.some(l => l.codigo === Q))
       .map(s => ({
-        id: s.id, n_orden: s.n_orden, tipo_socio: s.tipo_socio, nombre: s.nombre, dni: mask(s.dni), telefono: mask(s.telefono, 3),
+        id: s.id, n_orden: s.n_orden, tipo_socio: s.tipo_socio, nombre: s.nombre + (segundoTitular(s) ? ` Y ${segundoTitular(s)!.nombre}` : ''),
+        dni: mask(s.dni) + (segundoTitular(s) ? ` y ${mask(segundoTitular(s)!.dni)}` : ''), telefono: mask(s.telefono, 3),
         distrito: s.distrito, locales: s.locales.map(l => l.codigo), estado_civil: s.estado_civil, tiene_conyuge: !!(s.conyuge_nombre || s.cocomprador_nombre),
         anexo_firmado: s.firmas.anexo_firmado, contrato_firmado: s.firmas.contrato_firmado, cita_contrato: s.firmas.cita_contrato,
       }));
@@ -126,7 +132,11 @@ export class DemoDocsRepo implements DocsRepo {
     const { socios } = await this.base.cargar();
     return socios.filter(s => ids.includes(s.id) && ['A', 'B', 'C'].includes(s.tipo_socio || ''))
       .sort((a, b) => a.n_orden - b.n_orden)
-      .map(s => ({ id: s.id, n_orden: s.n_orden, tipo_socio: s.tipo_socio!, item: s.item, nombre: s.nombre, dni: s.dni, estado_civil: s.estado_civil }));
+      .map(s => {
+        const t2 = segundoTitular(s);
+        return { id: s.id, n_orden: s.n_orden, tipo_socio: s.tipo_socio!, item: s.item, nombre: s.nombre, dni: s.dni, estado_civil: s.estado_civil,
+          nombre2: t2?.nombre ?? null, dni2: t2?.dni ?? null, segundo_conyuge: !!t2?.conyuge };
+      });
   }
   async plantilla(archivo: string) {
     if (this.subidas.has(archivo)) return this.subidas.get(archivo)!;

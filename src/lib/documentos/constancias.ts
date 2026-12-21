@@ -10,10 +10,27 @@ const TIPOS = ['A', 'B', 'C'];
 /** Fecha con que salen las constancias (pedido 2026-12-21); se puede cambiar en la ventana. */
 const FECHA_CONSTANCIA = '2026-12-22';
 
-function trato(estadoCivil: string | null) {
-  if (/A$/.test(estadoCivil || '')) return { senor: 'señora', ident: 'identificada' };
-  if (/O$/.test(estadoCivil || '')) return { senor: 'señor', ident: 'identificado' };
-  return { senor: 'señor(a)', ident: 'identificado(a)' };
+type Trato = { al: string; ident: string };
+const SENORA: Trato = { al: 'a la señora', ident: 'identificada' };
+const SENOR: Trato = { al: 'al señor', ident: 'identificado' };
+const SIN_GENERO: Trato = { al: 'al señor(a)', ident: 'identificado(a)' };
+
+function trato(estadoCivil: string | null): Trato {
+  if (/A$/.test(estadoCivil || '')) return SENORA;
+  if (/O$/.test(estadoCivil || '')) return SENOR;
+  return SIN_GENERO;
+}
+
+/** Del segundo titular no se guarda el sexo: si es el conyuge, se asume el opuesto del primero. */
+function trato2(s: FilaConstancia): Trato {
+  const t = trato(s.estado_civil);
+  return !s.segundo_conyuge || t === SIN_GENERO ? SIN_GENERO : t === SENORA ? SENOR : SENORA;
+}
+
+/** "a la señora X identificada con DNI N° 1 y al señor Y identificado con DNI N° 2" */
+function personas(s: FilaConstancia) {
+  const una = (t: Trato, nombre: string, dni: string | null) => `${t.al} <b>${esc(nombre)}</b> ${t.ident} con <b>DNI N° ${esc(dni)}</b>`;
+  return una(trato(s.estado_civil), s.nombre, s.dni) + (s.nombre2 ? ` y ${una(trato2(s), s.nombre2, s.dni2)}` : '');
 }
 
 function fechaTexto(iso: string, diaEnBlanco: boolean) {
@@ -23,16 +40,17 @@ function fechaTexto(iso: string, diaEnBlanco: boolean) {
 }
 
 function hoja(s: FilaConstancia, fecha: string, diaEnBlanco: boolean, logo: string) {
-  const t = trato(s.estado_civil);
+  const dos = !!s.nombre2;
   return `<section class="hoja">
   <div class="cab"><span class="num">${s.n_orden}</span><img src="${logo}" alt="" /></div>
   <p class="tit">CONSTANCIA</p>
-  <p class="j">Conste por el presente documento que en la fecha, el suscrito <b>VICTOR AUGUSTO DAVILA REQUE</b>, identificado con Documento Nacional de Identidad N° 16494140, en mi condición de Gerente General y en representación de la empresa <b>SOCIEDAD PROPIETARIOS MERCADOS MAYORISTAS LIMA NORTE S.A.</b>, con RUC N° 20615241700, con domicilio en APV Las Casuarinas Tercera Etapa, Manzana E, Lote 11 en el distrito de Carabayllo, dejo constancia que venimos efectuando los trámites y gestiones con la finalidad de integrar al ${t.senor} <b>${esc(s.nombre)}</b> ${t.ident} con <b>DNI N° ${esc(s.dni)}</b>, como accionista de la empresa, condición que se hará efectiva a más tardar antes de concluir el trimestre del año 2027.</p>
+  <p class="j">Conste por el presente documento que en la fecha, el suscrito <b>VICTOR AUGUSTO DAVILA REQUE</b>, identificado con Documento Nacional de Identidad N° 16494140, en mi condición de Gerente General y en representación de la empresa <b>SOCIEDAD PROPIETARIOS MERCADOS MAYORISTAS LIMA NORTE S.A.</b>, con RUC N° 20615241700, con domicilio en APV Las Casuarinas Tercera Etapa, Manzana E, Lote 11 en el distrito de Carabayllo, dejo constancia que venimos efectuando los trámites y gestiones con la finalidad de integrar ${personas(s)}, como ${dos ? 'accionistas' : 'accionista'} de la empresa, condición que se hará efectiva a más tardar antes de concluir el trimestre del año 2027.</p>
   <p class="j">Procediendo a suscribir ambas partes en señal de conformidad.</p>
   <p class="j">${fechaTexto(fecha, diaEnBlanco)}</p>
-  <div class="firmas">
+  <div class="firmas${dos ? ' tres' : ''}">
     <div><span class="linea"></span>VICTOR AUGUSTO DAVILA REQUE<br>Gerente General<br>SOCIEDAD PROPIETARIOS MERCADOS<br>MAYORISTAS LIMA NORTE S.A.</div>
-    <div><span class="linea"></span>${esc(s.nombre)}<br>DNI: ${esc(s.dni)}</div>
+    <div><span class="linea"></span>${esc(s.nombre)}<br>DNI: ${esc(s.dni)}</div>${dos ? `
+    <div><span class="linea"></span>${esc(s.nombre2)}<br>DNI: ${esc(s.dni2)}</div>` : ''}
   </div>
 </section>`;
 }
@@ -49,6 +67,7 @@ const ESTILO = `
   .j{text-align:justify;margin:0 0 1.5em}
   .firmas{display:grid;grid-template-columns:1fr 1fr;gap:12mm;margin-top:28mm;font-size:9pt;line-height:1.25}
   .linea{display:block;border-top:1px solid #000;width:62mm;margin-bottom:3px}
+  .firmas.tres{grid-template-columns:repeat(3,1fr);gap:7mm}.firmas.tres .linea{width:100%}
   @media screen{body{zoom:var(--ajuste,1)}}
   @media print{html,body{background:#fff}.hoja{margin:0;box-shadow:none;break-after:page}.hoja:last-child{break-after:auto}}`;
 

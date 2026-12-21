@@ -55,7 +55,7 @@ export function socioDesdeVista(r: any): Socio {
     copia_dni: !!r.copia_dni, fecha_nacimiento: r.fecha_nacimiento, dni_caducidad: r.dni_caducidad,
     dni_no_caduca: !!r.dni_no_caduca, telefono: r.telefono, direccion: r.direccion,
     estado_civil: r.estado_civil, conyuge_nombre: r.conyuge_nombre, conyuge_dni: r.conyuge_dni,
-    cocomprador_nombre: r.cocomprador_nombre ?? null, cocomprador_dni: r.cocomprador_dni ?? null,
+    conyuge_cotitular: !!r.conyuge_cotitular, cocomprador_nombre: r.cocomprador_nombre ?? null, cocomprador_dni: r.cocomprador_dni ?? null,
     forma_pago: r.forma_pago === 'CONTADO' ? 'CONTADO' : 'CUOTAS',
     ciudad: r.ciudad, distrito: r.distrito, rubro: r.rubro, mercado_actual: r.mercado_actual,
     tipo_comprador: r.tipo_comprador, fecha_registro: r.fecha_registro, aporte: n(r.aporte),
@@ -251,7 +251,7 @@ export class DemoRepo implements MatrizRepo {
         direccion: i === 14 ? null : `AV. EJEMPLO ${100 + i} MZ ${String.fromCharCode(65 + (i % 8))} LT ${i}`,
         estado_civil: casado ? 'CASADO' : i % 2 ? 'SOLTERO' : 'SOLTERA',
         conyuge_nombre: casado && i !== 7 ? 'CONYUGE DE EJEMPLO' : null, conyuge_dni: casado && i !== 7 ? '40000000' : null,
-        cocomprador_nombre: null, cocomprador_dni: null, forma_pago: 'CUOTAS',
+        conyuge_cotitular: false, cocomprador_nombre: null, cocomprador_dni: null, forma_pago: 'CUOTAS',
         ciudad: 'LIMA', distrito: pick(DISTRITOS), rubro: pick(RUBROS), mercado_actual: null,
         tipo_comprador: i === 20 ? 'INVERSOR' : 'COMERCIANTE', fecha_registro: '2025-12-05', aporte: 1500,
         descuento: nLoc >= 3 ? 7500 : 0, pago_anticipado: 1500, contrato_10: Math.round(total * 0.1 - 1500),
@@ -270,7 +270,7 @@ export class DemoRepo implements MatrizRepo {
       const locales: Local[] = precios.map((precio, k) => ({ orden: k + 1, codigo: `A-${siguientePuesto++}`, area: 9, coeficiente: 0.00098, rubro: null, ubicacion: 'CENTRO', precio }));
       const total = precios.reduce((a, b) => a + b, 0);
       return { ...structuredClone(this.socios[1]), id: `demo-c${n}`, n_orden: n, tipo_socio: 'COMPRADOR', nombre, dni: String(46000000 + n * 1111),
-        conyuge_nombre: null, conyuge_dni: null, cocomprador_nombre: null, cocomprador_dni: null, estado_civil: 'SOLTERO',
+        conyuge_nombre: null, conyuge_dni: null, conyuge_cotitular: false, cocomprador_nombre: null, cocomprador_dni: null, estado_civil: 'SOLTERO',
         aporte: 1000, pago_anticipado: 1000, descuento: 0, contrato_10: total * 0.2 - 1000, pago_3_meses: total * 0.2,
         n_cuotas: 60, inicio_cuotas: '2028-01-30', forma_pago: 'CUOTAS', locales, firmas: firmasVacias(), ...extra };
     };

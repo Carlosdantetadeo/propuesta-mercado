@@ -4,7 +4,7 @@
 import { supabase } from '../supabase';
 import { volverA } from '../gestion/acceso';
 import {
-  alertas, codigoOrden, cronograma, ESTADOS_CIVILES, ETAPAS, etapa, etiquetaTipo, firmasVacias, mismoGrupo, pctInicial, resumen,
+  alertas, codigoOrden, cronograma, ESTADOS_CIVILES, ETAPAS, etapa, etiquetaTipo, firmasVacias, mismoGrupo, pctInicial, resumen, segundoTitular,
   type Firmas, type Parametros, type Socio,
 } from './calculo';
 import { aCSV, fechaPago3Meses, reporte, REPORTES, type IdReporte } from './reportes';
@@ -118,7 +118,8 @@ function filtrados() {
     if (et && etapa(s.firmas) !== et) return false;
     if (soloPend && !alertas(s, params).length) return false;
     if (q) {
-      const hay = `${codigoOrden(s)} ${s.nombre} ${s.dni || ''} ${s.cocomprador_nombre || ''} ${s.cocomprador_dni || ''} ${s.locales.map(l => l.codigo).join(' ')}`.toUpperCase();
+      const t2 = segundoTitular(s);
+      const hay = `${codigoOrden(s)} ${s.nombre} ${s.dni || ''} ${t2?.nombre || ''} ${t2?.dni || ''} ${s.locales.map(l => l.codigo).join(' ')}`.toUpperCase();
       if (/^\d+(-C)?$/.test(q)) return codigoOrden(s) === q || (!q.endsWith('-C') && hay.split(' ').includes(q));
       if (!q.split(/\s+/).every(t => hay.includes(t))) return false;
     }
@@ -142,11 +143,11 @@ function render() {
   const lista = filtrados();
   $('count').textContent = `${lista.length} de ${socios.length}`;
   $('rows').innerHTML = lista.map(s => {
-    const r = resumen(s, params), al = alertas(s, params), ei = etapaIdx(s);
+    const r = resumen(s, params), al = alertas(s, params), ei = etapaIdx(s), t2 = segundoTitular(s);
     return `<tr class="clic" data-id="${esc(s.id)}">
       <td class="num n">${codigoOrden(s)}</td>
       <td class="tipo-c">${s.tipo_socio ? `<span class="tipo ${s.tipo_socio}" title="${etiquetaTipo(s.tipo_socio)}">${s.tipo_socio === 'COMPRADOR' ? 'COMP' : s.tipo_socio}</span>` : '<span class="tipo x" title="Sin tipo">?</span>'}</td>
-      <td class="socio"><b>${esc(s.nombre)}${s.cocomprador_nombre ? ` y ${esc(s.cocomprador_nombre)}` : ''}</b><small>DNI ${esc(s.dni || '—')} · ${esc(s.distrito || '')}</small></td>
+      <td class="socio"><b>${esc(s.nombre)}${t2 ? ` y ${esc(t2.nombre)}` : ''}</b><small>DNI ${esc(s.dni || '—')}${t2 ? ` y ${esc(t2.dni || '—')}` : ''} · ${esc(s.distrito || '')}</small></td>
       <td class="loc"><div class="chips">${s.locales.map(l => `<span class="chip">${esc(l.codigo)}</span>`).join('') || '<span style="color:var(--faint)">—</span>'}</div></td>
       <td class="num fin-c">${usd0(r.precio_final)}</td>
       <td class="num cuota">${s.forma_pago === 'CONTADO' ? 'Contado' : s.n_cuotas && r.cuota_mensual ? `${s.n_cuotas} × ${usd(r.cuota_mensual)}` : '—'}</td>
@@ -169,7 +170,7 @@ const CAMPOS_TEXTO = ['nombre', 'dni', 'telefono', 'direccion', 'distrito', 'ciu
 // fecha_pago_3_meses ya no se edita: se calcula al emitir (fecha de firma + 3 meses)
 const CAMPOS_FECHA = ['fecha_nacimiento', 'dni_caducidad', 'inicio_cuotas', 'separacion_fecha'] as const;
 const CAMPOS_NUM = ['aporte', 'descuento', 'pago_anticipado', 'contrato_10', 'pago_3_meses'] as const;
-const CAMPOS_BOOL = ['copia_dni', 'dni_no_caduca'] as const;
+const CAMPOS_BOOL = ['copia_dni', 'dni_no_caduca', 'conyuge_cotitular'] as const;
 const FIRMA_BOOL = ['anexo_enviado', 'anexo_firmado', 'programado', 'contrato_firmado'] as const;
 
 function aLocalInput(iso: string | null) {
@@ -185,7 +186,7 @@ function nuevoSocio(): Socio {
   return {
     id: '', n_orden: max + 1, tipo_socio: 'COMPRADOR', item: null, nombre: '', dni: null, copia_dni: false, fecha_nacimiento: null,
     dni_caducidad: null, dni_no_caduca: false, telefono: null, direccion: null, estado_civil: null,
-    conyuge_nombre: null, conyuge_dni: null, cocomprador_nombre: null, cocomprador_dni: null, forma_pago: 'CUOTAS', ciudad: 'LIMA', distrito: null, rubro: null, mercado_actual: null,
+    conyuge_nombre: null, conyuge_dni: null, conyuge_cotitular: false, cocomprador_nombre: null, cocomprador_dni: null, forma_pago: 'CUOTAS', ciudad: 'LIMA', distrito: null, rubro: null, mercado_actual: null,
     tipo_comprador: 'COMERCIANTE', fecha_registro: new Date().toISOString().slice(0, 10), aporte: 0, descuento: 0,
     pago_anticipado: 0, contrato_10: 0, pago_3_meses: 0, fecha_pago_3_meses: null, n_cuotas: 60, inicio_cuotas: null,
     separacion_monto: null, separacion_fecha: null, observaciones: null, version: 0, locales: [], firmas: firmasVacias(),
@@ -223,8 +224,6 @@ function cerrarFicha() { show('ficha', false); actual = null; anulando = null; }
 function toggleConyuge() {
   const v = campo('estado_civil').value;
   show('f-conyuge', v === 'CASADO' || v === 'CASADA' || v === 'CONVIVIENTE' || !!campo('conyuge_nombre').value);
-  // co-comprador: solo compradores (o si ya tiene uno)
-  show('f-cocomprador', campo('tipo_socio').value === 'COMPRADOR' || !!campo('cocomprador_nombre').value);
   // porcentajes iniciales y forma de pago segun categoria
   const pct = pctInicial(campo('tipo_socio').value || null), contado = campo('forma_pago').value === 'CONTADO';
   $('lbl-contrato').textContent = `${pct}% a la firma del contrato ($)`;
@@ -319,6 +318,7 @@ function leerDatos(): DatosSocio {
     telefono: t('telefono')?.replace(/[^\d+]/g, '') || null,
     direccion: up('direccion'), estado_civil: t('estado_civil'), conyuge_nombre: up('conyuge_nombre'),
     conyuge_dni: up('conyuge_dni')?.replace(/[^0-9A-Z]/g, '') || null,
+    conyuge_cotitular: (campo('conyuge_cotitular') as HTMLInputElement).checked && !!up('conyuge_nombre'),
     cocomprador_nombre: (up('cocomprador_nombre') || '').replace(/\s+/g, ' ') || null,
     cocomprador_dni: up('cocomprador_dni')?.replace(/[^0-9A-Z]/g, '') || null,
     forma_pago: t('forma_pago') === 'CONTADO' ? 'CONTADO' : 'CUOTAS', ciudad: up('ciudad'), distrito: up('distrito'),
@@ -347,8 +347,8 @@ function validar(d: DatosSocio): string | null {
   if (!d.n_orden || d.n_orden < 1) return 'El N° de orden es obligatorio.';
   if (socios.some(s => s.n_orden === d.n_orden && mismoGrupo(s.tipo_socio, d.tipo_socio) && s.id !== actual?.id))
     return `Ya existe el N° de orden ${codigoOrden(d)}.`;
-  if (d.cocomprador_dni && !/^\d{8}$/.test(d.cocomprador_dni) && !/^[A-Z0-9]{9,12}$/.test(d.cocomprador_dni)) return 'El DNI del co-comprador no es válido.';
-  if (d.cocomprador_nombre && d.conyuge_nombre) return 'Solo puede haber un segundo firmante: cónyuge o co-comprador, no ambos.';
+  if (d.cocomprador_dni && !/^\d{8}$/.test(d.cocomprador_dni) && !/^[A-Z0-9]{9,12}$/.test(d.cocomprador_dni)) return 'El DNI del segundo titular no es válido.';
+  if (d.cocomprador_nombre && d.conyuge_nombre) return 'Solo puede haber un segundo firmante: cónyuge o segundo titular, no ambos. Si son esposos, pon al segundo en el cónyuge y marca "El cónyuge también es titular".';
   if (d.nombre.length < 3) return 'Escribe el nombre completo.';
   if (d.dni && !/^\d{8}$/.test(d.dni) && !/^[A-Z0-9]{9,12}$/.test(d.dni)) return 'El DNI debe tener 8 dígitos (o 9 a 12 caracteres si es carné de extranjería).';
   if (d.conyuge_dni && !/^\d{8}$/.test(d.conyuge_dni) && !/^[A-Z0-9]{9,12}$/.test(d.conyuge_dni)) return 'El DNI del cónyuge no es válido.';

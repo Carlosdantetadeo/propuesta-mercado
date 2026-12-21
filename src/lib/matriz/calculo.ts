@@ -54,7 +54,9 @@ export type Socio = {
   estado_civil: string | null;
   conyuge_nombre: string | null;
   conyuge_dni: string | null;
-  /** Segunda persona que compra (no es conyuge); firma el contrato. */
+  /** El conyuge tambien es titular: sale en Anexo I, constancia y listas (no solo firma). */
+  conyuge_cotitular: boolean;
+  /** Segundo titular que no es conyuge (socio o comprador); firma el contrato. */
   cocomprador_nombre: string | null;
   cocomprador_dni: string | null;
   forma_pago: FormaPago;
@@ -206,6 +208,14 @@ export function etapa(f: Firmas): Etapa {
 
 export const dniValido = (d: string | null) => !!d && (/^\d{8}$/.test(d) || /^[A-Z0-9]{9,12}$/.test(d));
 
+type DosTitulares = Pick<Socio, 'conyuge_nombre' | 'conyuge_dni' | 'conyuge_cotitular' | 'cocomprador_nombre' | 'cocomprador_dni'>;
+/** Segunda persona titular: el segundo titular, o el conyuge si tambien es titular. */
+export function segundoTitular(s: DosTitulares): { nombre: string; dni: string | null; conyuge: boolean } | null {
+  if (s.cocomprador_nombre) return { nombre: s.cocomprador_nombre, dni: s.cocomprador_dni, conyuge: false };
+  if (s.conyuge_cotitular && s.conyuge_nombre) return { nombre: s.conyuge_nombre, dni: s.conyuge_dni, conyuge: true };
+  return null;
+}
+
 /** Lo que impide (o pone en riesgo) generar los documentos de este socio. */
 export function alertas(s: Socio, p: Parametros, hoyISO = new Date().toISOString().slice(0, 10)): string[] {
   const a: string[] = [];
@@ -215,8 +225,8 @@ export function alertas(s: Socio, p: Parametros, hoyISO = new Date().toISOString
   if (!s.estado_civil) a.push('Falta estado civil');
   if ((s.estado_civil === 'CASADO' || s.estado_civil === 'CASADA') && (!s.conyuge_nombre || !dniValido(s.conyuge_dni)))
     a.push('Casado/a: faltan datos del cónyuge');
-  if (s.cocomprador_nombre && !dniValido(s.cocomprador_dni)) a.push('Falta DNI válido del co-comprador');
-  if (s.cocomprador_nombre && s.conyuge_nombre) a.push('Tiene cónyuge y co-comprador: solo puede haber uno');
+  if (s.cocomprador_nombre && !dniValido(s.cocomprador_dni)) a.push('Falta DNI válido del segundo titular');
+  if (s.cocomprador_nombre && s.conyuge_nombre) a.push('Tiene cónyuge y segundo titular: si son esposos, deja solo el cónyuge y marca que también es titular');
   if (!s.tipo_socio) a.push('Sin tipo (socio A, B, C o comprador)');
   if (!s.locales.length) a.push('Sin locales asignados');
   if (s.locales.some(l => !l.precio)) a.push('Local con precio 0');

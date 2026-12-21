@@ -17,7 +17,7 @@ const P: any = { tea: 0.17, desgravamen_mensual: 0.0005, portes_mensual: 10, mon
 const loc = (codigo: string, precio: number, ubicacion: string) => ({ orden: 0, codigo, area: 9, coeficiente: 0.00098, rubro: null, ubicacion, precio });
 const S: any = { n_orden: 135, nombre: E.nombre, dni: E.dni, copia_dni: true, fecha_nacimiento: '1978-07-16', dni_caducidad: '2030-11-06',
   dni_no_caduca: false, telefono: E.telefono, direccion: E.direccion, estado_civil: 'CASADO', ciudad: 'LIMA', distrito: 'COMAS',
-  rubro: 'FRUTAS Y VERDURAS', aporte: 1500, tipo_comprador: 'COMERCIANTE', conyuge_nombre: 'CONYUGE DE PRUEBA EJEMPLO', conyuge_dni: '12345678', cocomprador_nombre: null, cocomprador_dni: null, forma_pago: 'CUOTAS', tipo_socio: 'C',
+  rubro: 'FRUTAS Y VERDURAS', aporte: 1500, tipo_comprador: 'COMERCIANTE', conyuge_nombre: 'CONYUGE DE PRUEBA EJEMPLO', conyuge_dni: '12345678', conyuge_cotitular: false, cocomprador_nombre: null, cocomprador_dni: null, forma_pago: 'CUOTAS', tipo_socio: 'C',
   locales: [loc('A-811', 66000, 'ESQUINA'), loc('A-813', 55000, 'CENTRO'), loc('A-865', 55000, 'CENTRO')], descuento: 7500,
   pago_anticipado: 1500, contrato_10: 15350, pago_3_meses: 16850, n_cuotas: 60, inicio_cuotas: '2028-01-30',
   separacion_monto: 1500, separacion_fecha: '2026-08-01' };

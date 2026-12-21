@@ -4,7 +4,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import Docxtemplater from 'docxtemplater';
 import PizZip from 'pizzip';
 import { datosPlantilla, enLetras, faltantes, fechaLimite20, sumarMeses, type Director } from '../../src/lib/documentos/datos';
-import { firmasVacias, type Parametros, type Socio } from '../../src/lib/matriz/calculo';
+import { firmasVacias, segundoTitular, type Parametros, type Socio } from '../../src/lib/matriz/calculo';
+import { documentoConstancias } from '../../src/lib/documentos/constancias';
 
 const P = { tea: 0.17, desgravamen_mensual: 0.0005, portes_mensual: 10, moneda: 'DÓLARES AMERICANOS', banco: 'BANCO',
   titular_cuenta: 'TITULAR', cuenta_dolares: '1', cci_dolares: '2', cuenta_soles: '3', cci_soles: '4' } as Parametros;
@@ -13,7 +14,7 @@ const local = (codigo: string, precio: number, ubicacion: string, area = 9) =>
 const socio = (extra: Partial<Socio> = {}): Socio => ({
   id: 'x', n_orden: 7, tipo_socio: 'A', item: null, nombre: 'PERSONA DE PRUEBA', dni: '12345678', copia_dni: true,
   fecha_nacimiento: '1980-01-02', dni_caducidad: '2030-05-06', dni_no_caduca: false, telefono: '999888777',
-  direccion: 'CALLE FALSA 123', estado_civil: 'SOLTERO', conyuge_nombre: null, conyuge_dni: null, cocomprador_nombre: null, cocomprador_dni: null, forma_pago: 'CUOTAS', ciudad: 'LIMA', distrito: 'COMAS',
+  direccion: 'CALLE FALSA 123', estado_civil: 'SOLTERO', conyuge_nombre: null, conyuge_dni: null, conyuge_cotitular: false, cocomprador_nombre: null, cocomprador_dni: null, forma_pago: 'CUOTAS', ciudad: 'LIMA', distrito: 'COMAS',
   rubro: 'FRUTAS', mercado_actual: null, tipo_comprador: 'COMERCIANTE', fecha_registro: null, aporte: 1500, descuento: 7500,
   pago_anticipado: 1500, contrato_10: 15350, pago_3_meses: 16850, fecha_pago_3_meses: '2027-02-28', n_cuotas: 60,
   inicio_cuotas: '2028-01-30', separacion_monto: 1500, separacion_fecha: '2026-08-01', observaciones: null, version: 1,
@@ -63,7 +64,32 @@ test('compradores: 12-C, 20% + 20%, co-comprador firma y contado sin cuotas', ()
   assert.deepEqual([k.n_orden, k.es_contado, k.pct_contado, k.pago_firma, k.pago_final, k.total_pagar, k.cuotas.length, k.fecha_pago_3_meses],
     ['1-C', true, 40, '27,400.00', '31,950.00', '31,950.00', 0, '']);
   assert.deepEqual(faltantes('contrato', COMPRADOR_CONTADO, P), []); // al contado no pide cuotas
-  assert.ok(faltantes('contrato', comprador({ cocomprador_nombre: 'X Y Z', cocomprador_dni: null }), P).some(f => f.includes('co-comprador')));
+  assert.ok(faltantes('contrato', comprador({ cocomprador_nombre: 'X Y Z', cocomprador_dni: null }), P).some(f => f.includes('segundo titular')));
+});
+
+test('dos titulares: segundo titular o conyuge que tambien es titular, en Anexo I y constancia', () => {
+  // socio A con dos personas que no son esposos (Excel: "44732733 - 46481087")
+  const dos = socio({ estado_civil: 'SOLTERO', cocomprador_nombre: 'SEGUNDA PERSONA', cocomprador_dni: '46481087' });
+  const a = datosPlantilla(dos, P, '2026-12-17');
+  assert.deepEqual([a.nombre_anexo, a.dni_anexo], ['PERSONA DE PRUEBA y SEGUNDA PERSONA', '12345678 y 46481087']);
+  assert.ok(a.comprador.includes('y SEGUNDA PERSONA con DNI No. 46481087'));
+  // esposos que son los dos titulares: firma como conyuge y sale en el Anexo
+  const esposos = socio({ estado_civil: 'CASADA', conyuge_nombre: 'ESPOSO DE PRUEBA', conyuge_dni: '09545594', conyuge_cotitular: true });
+  const e = datosPlantilla(esposos, P, '2026-12-17');
+  assert.deepEqual([e.nombre_anexo, e.dni_anexo], ['PERSONA DE PRUEBA y ESPOSO DE PRUEBA', '12345678 y 09545594']);
+  assert.ok(e.comprador.includes('y su cónyuge ESPOSO DE PRUEBA con DNI No. 09545594'));
+  // conyuge que solo firma (no titular): no sale en el Anexo
+  const soloFirma = datosPlantilla({ ...esposos, conyuge_cotitular: false }, P, '2026-12-17');
+  assert.deepEqual([soloFirma.nombre_anexo, soloFirma.dni_anexo], ['PERSONA DE PRUEBA', '12345678']);
+  assert.equal(segundoTitular({ ...esposos, conyuge_cotitular: false }), null);
+  // constancia de accionista con los dos
+  const html = documentoConstancias([{ id: 'x', n_orden: 50, tipo_socio: 'A', item: null, nombre: 'TITULAR UNO', dni: '10212375',
+    estado_civil: 'CASADA', nombre2: 'TITULAR DOS', dni2: '09545594', segundo_conyuge: true }], '2026-12-22', false, '/logo.png');
+  assert.ok(html.includes('a la señora <b>TITULAR UNO</b> identificada con <b>DNI N° 10212375</b> y al señor <b>TITULAR DOS</b> identificado con <b>DNI N° 09545594</b>, como accionistas'));
+  assert.ok(html.includes('TITULAR DOS<br>DNI: 09545594'));
+  const una = documentoConstancias([{ id: 'y', n_orden: 3, tipo_socio: 'A', item: null, nombre: 'SOLA', dni: '11111111',
+    estado_civil: 'SOLTERA', nombre2: null, dni2: null, segundo_conyuge: false }], '2026-12-22', false, '/logo.png');
+  assert.ok(una.includes('a la señora <b>SOLA</b>') && una.includes('como accionista de') && !una.includes('firmas tres'));
 });
 
 const DIRECTOR: Director = { id: 'd1', nombre: 'APELLIDO PRUEBA NOMBRE', dni: '11112222', cargo: 'Directora' };
@@ -125,6 +151,16 @@ for (const archivo of ['contrato.docx', 'anexo-i.docx', 'constancia.docx', 'regl
       }
       if (archivo === 'contrato.docx' && s === COMPRADOR_CUOTAS)
         assert.ok(txt.includes('COMPRADORA DE PRUEBA con DNI No. 46000002 y COCOMPRADOR DE PRUEBA con DNI No. 46000003'));
+      // dos titulares: las firmas de anexos, constancia y reglamento llevan a los dos
+      if (s === COMPRADOR_CUOTAS) {
+        assert.ok(txt.includes('COMPRADORA DE PRUEBA Y COCOMPRADOR DE PRUEBA'), 'la firma nombra a los dos titulares');
+        assert.ok(txt.includes('46000002 Y 46000003'), 'la firma lleva los dos DNI');
+        if (archivo === 'reglamento.docx')
+          assert.ok(txt.includes('Los suscritos, COMPRADORA DE PRUEBA y COCOMPRADOR DE PRUEBA, identificados con DNI Nº 46000002 y 46000003 respectivamente') && txt.includes('declaramos que en la fecha recibimos'));
+      } else if (s.tipo_socio !== 'COMPRADOR' || s === COMPRADOR_CONTADO) {
+        assert.ok(!/ Y CONYUGE DE PRUEBA/.test(txt), 'un conyuge que solo firma no es titular');
+        if (archivo === 'reglamento.docx') assert.ok(txt.includes(`El suscrito, ${s.nombre} identificado con DNI Nº ${s.dni}`) && txt.includes('declaro que en la fecha recibo'));
+      }
     }
   });
 }

@@ -135,7 +135,18 @@ for r in ws.iter_rows(min_row=6, values_only=True):
     if not nombre:
         continue
     n = int(cell(r, 'A'))
-    nombre = nombre.upper()
+    nombre = re.sub(r'\s+', ' ', nombre.upper()).strip()
+    # dos titulares en la misma celda: "A Y B" / "A - B" (y "dni1 Y dni2" en la columna H)
+    partes = [x.strip() for x in re.split(r'\s+Y\s+|\s+-\s+', nombre) if x.strip()]
+    # "GARCIA Y GARCIA" es un solo apellido: se separa solo si hay dos DNI o dos nombres completos
+    dos_dni = len(re.findall(r'[0-9O]{7,8}', str(cell(r, 'H') or '').upper())) == 2
+    nombre2 = partes[1] if len(partes) == 2 and (dos_dni or min(len(x.split()) for x in partes) >= 3) else None
+    if len(partes) == 2 and not nombre2:
+        partes = [nombre]
+    if len(partes) > 2:
+        flag(n, 'Dos titulares', f'"{nombre}" tiene más de dos personas (se deja igual)')
+    elif nombre2:
+        nombre = partes[0]
 
     # tipo A/B/C
     tipos = [t for t, L in (('A', 'B'), ('B', 'C'), ('C', 'D')) if txt(cell(r, L))]
@@ -146,6 +157,13 @@ for r in ws.iter_rows(min_row=6, values_only=True):
     # DNI
     raw = cell(r, 'H')
     dni_raw = str(int(raw)) if isinstance(raw, float) else (txt(raw) or '')
+    dnis = re.findall(r'[0-9O]{7,8}', dni_raw.upper())
+    dni2 = None
+    if nombre2:
+        if len(dnis) == 2:
+            dni_raw, dni2 = dnis[0], dnis[1].replace('O', '0').zfill(8)
+        else:
+            flag(n, 'Dos titulares', f'falta el DNI de {nombre2} (solo hay "{dni_raw}")')
     dni = re.sub(r'[^0-9A-Z]', '', dni_raw.upper())
     if 'O' in dni and re.fullmatch(r'[0-9O]+', dni):
         flag(n, 'DNI', f'"{dni_raw}" tenía la letra O en vez de cero → {dni.replace("O", "0")}')
@@ -179,6 +197,12 @@ for r in ws.iter_rows(min_row=6, values_only=True):
     tel = tel or None
 
     civil = (txt(cell(r, 'U')) or '').upper()
+    casados = civil.startswith('CASAD')
+    if nombre2:
+        # estado civil de dos personas ("SOLTERA Y DIVORCIADO"): se toma el del primer titular
+        civil = re.split(r'\s+Y\s+|\s+-\s+', civil)[0].strip() if civil else civil
+        if civil == 'CASADOS':
+            civil = 'CASADO'
     if civil == 'CASADOS':
         civil = 'CASADO'
         flag(n, 'Estado civil', '"CASADOS" → CASADO')
@@ -187,7 +211,7 @@ for r in ws.iter_rows(min_row=6, values_only=True):
         civil = ''
     if not civil:
         flag(n, 'Estado civil', 'vacío')
-    if civil in ('CASADO', 'CASADA'):
+    if civil in ('CASADO', 'CASADA') and not nombre2:
         flag(n, 'Cónyuge', 'casado/a: falta cargar nombre y DNI del cónyuge para el contrato')
 
     direccion = txt(cell(r, 'T'))
@@ -283,6 +307,10 @@ for r in ws.iter_rows(min_row=6, values_only=True):
 
     socios.append(dict(
         n_orden=n, tipo_socio=tipo, item=txt(cell(r, 'E')), nombre=nombre, dni=dni,
+        # casados: el segundo es el conyuge y tambien titular; si no, segundo titular
+        conyuge_nombre=nombre2 if nombre2 and casados else None, conyuge_dni=dni2 if nombre2 and casados else None,
+        conyuge_cotitular=bool(nombre2 and casados),
+        cocomprador_nombre=nombre2 if nombre2 and not casados else None, cocomprador_dni=dni2 if nombre2 and not casados else None,
         copia_dni=(txt(cell(r, 'I')) or '').upper() == 'SI', fecha_nacimiento=nac, dni_caducidad=cad,
         dni_no_caduca=no_caduca, telefono=tel, direccion=direccion.upper() if direccion else None,
         estado_civil=civil or None, ciudad=(txt(cell(r, 'V')) or '').upper() or None,

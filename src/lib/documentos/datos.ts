@@ -1,6 +1,6 @@
 // Datos con que se llenan las plantillas Word (scripts/crear-plantillas.py define los {campos}).
 // Todo sale de la matriz: nada se escribe a mano en el documento.
-import { codigoOrden, cronograma, dniValido, pctInicial, resumen, type Parametros, type Socio } from '../matriz/calculo';
+import { codigoOrden, cronograma, dniValido, pctInicial, resumen, segundoTitular, type Parametros, type Socio } from '../matriz/calculo';
 
 export type TipoDoc = 'contrato' | 'anexo-i' | 'constancia' | 'reglamento';
 
@@ -100,8 +100,8 @@ export function faltantes(doc: TipoDoc, s: Socio, p: Parametros): string[] {
     return f;
   }
   if (casado(s) && (!s.conyuge_nombre || !dniValido(s.conyuge_dni))) f.push('nombre y DNI del cónyuge (es casado/a)');
-  if (s.cocomprador_nombre && !dniValido(s.cocomprador_dni)) f.push('DNI válido del co-comprador');
-  if (s.cocomprador_nombre && s.conyuge_nombre) f.push('un solo segundo firmante (cónyuge o co-comprador)');
+  if (s.cocomprador_nombre && !dniValido(s.cocomprador_dni)) f.push('DNI válido del segundo titular');
+  if (s.cocomprador_nombre && s.conyuge_nombre) f.push('un solo segundo firmante (cónyuge o segundo titular)');
   if (s.locales.some(l => l.coeficiente == null)) f.push('coeficiente de todos los locales');
   const r = resumen(s, p);
   if (r.monto_financiar < 0) f.push('montos coherentes (el monto a financiar sale negativo)');
@@ -127,9 +127,10 @@ export function datosPlantilla(s: Socio, p: Parametros, fechaFirmaISO: string, d
     interes: nC ? r.total_cuotas - r.monto_financiar - desgMes * nC - p.portes_mensual * nC : 0,
   };
   const [y, m, d] = fechaFirmaISO.split('-').map(Number);
-  // segundo firmante del contrato: el conyuge o el co-comprador (nunca ambos)
+  // segundo firmante del contrato: el conyuge o el segundo titular (nunca ambos)
   const segundo = s.conyuge_nombre ? { nombre: s.conyuge_nombre, dni: s.conyuge_dni ?? '', texto: 'y su cónyuge' }
     : s.cocomprador_nombre ? { nombre: s.cocomprador_nombre, dni: s.cocomprador_dni ?? '', texto: 'y' } : null;
+  const t2 = segundoTitular(s);
   const pct = pctInicial(s.tipo_socio);
   const ubic = s.locales.reduce<Record<string, number>>((a, l) => (l.ubicacion ? { ...a, [l.ubicacion]: (a[l.ubicacion] || 0) + 1 } : a), {});
   const areas = [...new Set(s.locales.map(l => l.area).filter((x): x is number => x != null))];
@@ -140,8 +141,18 @@ export function datosPlantilla(s: Socio, p: Parametros, fechaFirmaISO: string, d
     nombre: s.nombre, dni: s.dni ?? '', direccion: s.direccion ?? '', distrito: s.distrito ?? '', ciudad: s.ciudad || 'LIMA',
     // la plantilla llama "conyuge" al bloque de la segunda firma; sirve tambien para el co-comprador
     hay_conyuge: !!segundo, conyuge_nombre: segundo?.nombre ?? '', conyuge_dni: segundo?.dni ?? '',
-    nombre_anexo: s.nombre + (s.cocomprador_nombre ? ` y ${s.cocomprador_nombre}` : ''),
-    dni_anexo: (s.dni ?? '') + (s.cocomprador_nombre ? ` y ${s.cocomprador_dni ?? ''}` : ''),
+    // el Anexo I nombra a los dos titulares (segundo titular, o conyuge que tambien es titular)
+    nombre_anexo: s.nombre + (t2 ? ` y ${t2.nombre}` : ''),
+    dni_anexo: (s.dni ?? '') + (t2 ? ` y ${t2.dni ?? ''}` : ''),
+    // firmas fuera de la hoja principal (anexos, constancia, reglamento): los dos en el mismo espacio
+    nombre_firma: s.nombre + (t2 ? ` Y ${t2.nombre}` : ''),
+    dni_firma: (s.dni ?? '') + (t2 ? ` Y ${t2.dni ?? ''}` : ''),
+    // declaracion del reglamento: singular o plural
+    suscrito: t2 ? `Los suscritos, ${s.nombre} y ${t2.nombre}, identificados con DNI Nº ${s.dni ?? ''} y ${t2.dni ?? ''} respectivamente`
+      : `El suscrito, ${s.nombre} identificado con DNI Nº ${s.dni ?? ''}`,
+    declaro_recibo: t2 ? 'declaramos que en la fecha recibimos' : 'declaro que en la fecha recibo',
+    instruido: t2 ? 'hemos sido debidamente instruidos e informados' : 'he sido debidamente instruido e informado',
+    acepto: t2 ? 'el cual aceptamos y nos comprometemos' : 'el cual acepto y me comprometo',
     // Anexo I
     n_orden: codigoOrden(s), copia_dni: s.copia_dni ? 'SI' : 'NO', fecha_nacimiento: fechaCorta(s.fecha_nacimiento),
     dni_caducidad: s.dni_no_caduca ? 'NO CADUCA' : fechaCorta(s.dni_caducidad), telefono: s.telefono ?? '',
