@@ -35,6 +35,20 @@ export function sumarMeses(iso: string, meses: number): string {
 export const MESES_PLAZO_20 = 3;
 export const fechaLimite20 = (fechaFirmaISO: string) => sumarMeses(fechaFirmaISO, MESES_PLAZO_20);
 
+/** Dia (YYYY-MM-DD) en hora de Lima de una fecha-hora ISO; una fecha sola se devuelve igual. */
+export function diaLima(iso: string): string {
+  if (iso.length <= 10) return iso;
+  const t = Date.parse(iso);
+  return Number.isNaN(t) ? iso.slice(0, 10) : new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(t);
+}
+
+/**
+ * FECHA PAGO 3 MESES (col. BK): cita de firma del contrato + 3 meses. Si aun no hay cita
+ * (p. ej. el Anexo I se imprime antes de agendarla) se usa la fecha de firma elegida.
+ */
+export const fechaPago3MesesDoc = (citaISO: string | null, fechaFirmaISO: string) =>
+  fechaLimite20(citaISO ? diaLima(citaISO) : fechaFirmaISO);
+
 /** Director que firma junto al Gerente General (lo elige el asesor; socios N° 2 a 8). */
 export interface Director { id: string; nombre: string; dni: string; cargo: 'Director' | 'Directora' }
 
@@ -138,8 +152,8 @@ export function datosPlantilla(s: Socio, p: Parametros, fechaFirmaISO: string, d
     })),
     precio_total: monto(r.precio_total), descuento: monto(s.descuento), precio_final: monto(r.precio_final),
     pago_anticipado: monto(s.pago_anticipado), monto_pendiente: monto(r.monto_pendiente), contrato_10: monto(s.contrato_10),
-    // fecha limite del 20%: se calcula (firma + 3 meses), no se escribe a mano
-    pago_3_meses: monto(s.pago_3_meses), fecha_pago_3_meses: contado ? '' : fechaCorta(fechaLimite20(fechaFirmaISO)),
+    // fecha limite del 2.o pago: se calcula (cita de firma + 3 meses), no se escribe a mano
+    pago_3_meses: monto(s.pago_3_meses), fecha_pago_3_meses: contado ? '' : fechaCorta(fechaPago3MesesDoc(s.firmas?.cita_contrato ?? null, fechaFirmaISO)),
     // socios 10% + 10%; compradores 20% + 20%. Al contado se pagan ambos a la firma (40%) y luego el saldo.
     pct, pct_contado: pct * 2, es_cuotas: !contado, es_contado: contado,
     titulo_desglose: contado ? 'DESGLOSE FINANCIERO (PAGO AL CONTADO)' : 'DESGLOSE FINANCIERO Y CUOTAS',

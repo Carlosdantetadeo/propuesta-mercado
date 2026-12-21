@@ -1,7 +1,7 @@
 // Reportes descargables de la matriz (archivos CSV que abre Excel). Todos reciben la lista ya
 // filtrada en pantalla (categoria, etapa, busqueda), asi que respetan el filtro elegido.
 // Funciones puras: no tocan el DOM (se prueban en tests/unit/matriz.test.ts).
-import { sumarMeses, MESES_PLAZO_20 } from '../documentos/datos';
+import { diaLima, sumarMeses, MESES_PLAZO_20 } from '../documentos/datos';
 import { estadoCuenta, etiquetaConcepto, MEDIOS } from './pagos';
 import { alertas, codigoOrden, cronograma, ETAPAS, etapa, etiquetaTipo, pctInicial, resumen, TIPOS, type Parametros, type Socio } from './calculo';
 
@@ -28,7 +28,7 @@ const ordenar = (l: Socio[]) => [...l].sort((a, b) => (+(a.tipo_socio === 'COMPR
 const dia = (hoy: string) => hoy.slice(0, 10);
 /** FECHA PAGO 3 MESES (col. BK del Excel): cita de firma + 3 meses. Sin cita o al contado no hay fecha. */
 export const fechaPago3Meses = (s: { forma_pago: string; firmas: { cita_contrato: string | null } }) =>
-  s.forma_pago === 'CONTADO' || !s.firmas.cita_contrato ? null : sumarMeses(dia(s.firmas.cita_contrato), MESES_PLAZO_20);
+  s.forma_pago === 'CONTADO' || !s.firmas.cita_contrato ? null : sumarMeses(diaLima(s.firmas.cita_contrato), MESES_PLAZO_20);
 
 // ------------------------------------------------------------------ 0. matriz completa
 export function reporteMatriz(lista: Socio[], p: Parametros, hoyISO = new Date().toISOString()): Celda[][] {
@@ -87,7 +87,7 @@ export function reporteCobranza(lista: Socio[], p: Parametros, hoyISO = new Date
   const filas = lista.map(s => {
     const e = estadoCuenta(s, s.pagos ?? [], p, hoyISO);
     const contado = s.forma_pago === 'CONTADO';
-    const firma = s.firmas.cita_contrato ? dia(s.firmas.cita_contrato) : null;
+    const firma = s.firmas.cita_contrato ? diaLima(s.firmas.cita_contrato) : null;
     const limite = firma && !contado && e.segundo.debe > 0 ? sumarMeses(firma, MESES_PLAZO_20) : null;
     const dias = limite ? Math.round((Date.parse(limite) - Date.parse(hoy)) / 86400000) : null;
     const falta = (t: { debe: number; pagado: number }) => r2(Math.max(0, t.debe - t.pagado));

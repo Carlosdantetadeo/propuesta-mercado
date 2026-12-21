@@ -136,3 +136,10 @@ test('csv: BOM, punto y coma y comillas; nombre del archivo con fecha', () => {
   assert.equal(aCSV([['a;b', 'c"d', 1], ['x']]), '\uFEFF"a;b";"c""d";1\r\nx');
   assert.equal(reporte('firmas', LISTA, P2, '2026-12-20T00:00:00Z').archivo, 'reporte-firmas-2026-12-20.csv');
 });
+
+test('fecha pago 3 meses: cita (hora de Lima) + 3 meses; sin cita usa la fecha de firma', async () => {
+  const { fechaPago3MesesDoc, diaLima } = await import('../../src/lib/documentos/datos');
+  assert.equal(diaLima('2026-12-23T01:00:00+00:00'), '2026-12-22'); // 20:00 en Lima
+  assert.equal(fechaPago3MesesDoc('2026-12-22T15:00:00-05:00', '2026-12-01'), '2027-03-22');
+  assert.equal(fechaPago3MesesDoc(null, '2026-11-30'), '2027-02-28');
+});
