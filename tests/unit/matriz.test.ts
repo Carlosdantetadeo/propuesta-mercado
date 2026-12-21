@@ -52,7 +52,7 @@ const loc = (codigo: string, precio: number) => ({ orden: 1, codigo, area: 9, co
 const persona = (n: number, tipo: Socio['tipo_socio'], extra: Partial<Socio> = {}): Socio => ({
   id: `${tipo}${n}`, n_orden: n, tipo_socio: tipo, item: null, nombre: `PERSONA ${tipo} ${n}`, dni: '12345678', copia_dni: true,
   fecha_nacimiento: null, dni_caducidad: null, dni_no_caduca: true, telefono: '999', direccion: 'CALLE 1', estado_civil: 'SOLTERO',
-  conyuge_nombre: null, conyuge_dni: null, cocomprador_nombre: null, cocomprador_dni: null, forma_pago: 'CUOTAS', ciudad: 'LIMA',
+  conyuge_nombre: null, conyuge_dni: null, conyuge_cotitular: false, cocomprador_nombre: null, cocomprador_dni: null, forma_pago: 'CUOTAS', ciudad: 'LIMA',
   distrito: 'COMAS', rubro: 'FRUTAS', mercado_actual: null, tipo_comprador: 'COMERCIANTE', fecha_registro: null, aporte: 0, descuento: 0,
   pago_anticipado: 1000, contrato_10: 6000, pago_3_meses: 7000, fecha_pago_3_meses: null, n_cuotas: 2, inicio_cuotas: '2028-01-30',
   separacion_monto: null, separacion_fecha: null, observaciones: null, version: 1, locales: [loc(`A-${n}0`, 60000)], firmas: firmasVacias(), ...extra,
@@ -68,8 +68,8 @@ const P2 = { ...P, moneda: 'USD' } as Parametros;
 test('reporte matriz: socios primero, n-C, y % de cada pago segun categoria', () => {
   const f = reporteMatriz(LISTA, P2);
   assert.ok(!f[0].some(c => String(c).includes('10%')), 'los titulos ya no dicen 10%');
-  assert.deepEqual(f.slice(1).map(x => [x[0], x[19]]), [['3', '10%'], ['9', '10%'], ['1-C', '20%'], ['2-C', '20%']]);
-  assert.equal(f[3][12], 'AL CONTADO');
+  assert.deepEqual(f.slice(1).map(x => [x[0], x[20]]), [['3', '10%'], ['9', '10%'], ['1-C', '20%'], ['2-C', '20%']]);
+  assert.equal(f[3][13], 'AL CONTADO');
 });
 
 test('reporte resumen: una fila por categoria presente mas el total', () => {

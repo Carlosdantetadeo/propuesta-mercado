@@ -161,6 +161,15 @@ def firma_conyuge_despues(p_dni, linea_puntos):
         ancla = n
 
 
+def firmas_dos_titulares(root, excepto=()):
+    """Firmas del comprador fuera de la hoja principal (anexos, cajas de firma): con dos
+    titulares muestran a los dos ("A Y B" / "DNI 1 Y 2") en el mismo espacio, sin mover cajas."""
+    fuera = lambda p: not en_tabla(p) and all(p is not x for x in excepto)
+    reemplazar(root, '{nombre}', '{nombre_firma}', None, donde=lambda p: fuera(p) and 'El suscrito' not in texto(p))
+    reemplazar(root, 'DNI {dni}', 'DNI {dni_firma}', None, donde=fuera)
+    reemplazar(root, 'DNI No. {dni}', 'DNI No. {dni_firma}', None, donde=fuera)
+
+
 # ---------------------------------------------------------------- director firmante
 def director(root):
     """La directora fija de los Word pasa a ser el director elegido (socios N° 2 a 8)."""
@@ -314,6 +323,7 @@ def contrato(root):
         sys.exit(f'Contrato: firmas inesperadas (nombre {n}, dni {d})')
     principal = next(p for p in parrafos_hoja(root) if not en_tabla(p) and not en_caja(p) and texto(p).strip() == 'DNI {dni}')
     firma_conyuge_despues(principal, '………………………………….')
+    firmas_dos_titulares(root, excepto=[principal, principal.getprevious()])
     director(root)
     sin_datos(root)
 
@@ -342,18 +352,24 @@ def constancia(root):
     reemplazar(root, 'Lima, 01 de Agosto de 2026.', 'Lima, {fecha_constancia}.', 1)
     reemplazar(root, EJ_NOMBRE, '{nombre}', 1)
     reemplazar(root, f'DNI No. {EJ_DNI}', 'DNI No. {dni}', 1)
+    firmas_dos_titulares(root)
     director(root)
     sin_datos(root)
 
 
 def reglamento(root):
+    # con dos titulares la declaracion va en plural (datos.ts arma cada trozo)
     reemplazar(root, f'El suscrito, {EJ_NOMBRE} identificado con DNI Nº {EJ_DNI}, con domicilio real en {EJ_DIR}',
-               'El suscrito, {nombre} identificado con DNI Nº {dni}, con domicilio real en {direccion}', 1)
+               '{suscrito}, con domicilio real en {direccion}', 1)
+    reemplazar(root, 'declaro que en la fecha recibo', '{declaro_recibo}', 1)
+    reemplazar(root, 'he sido debidamente instruido e informado', '{instruido}', 1)
+    reemplazar(root, 'el cual acepto y me comprometo', '{acepto}', 1)
     reemplazar(root, 'Lima, 17 de Diciembre de 2026', 'Lima, {fecha_firma_larga}', 1)
     n = reemplazar(root, EJ_NOMBRE, '{nombre}', None)
     d = reemplazar(root, f'DNI {EJ_DNI}', 'DNI {dni}', None)
     if n < 3 or n != d:
         sys.exit(f'Reglamento: firmas inesperadas (nombre {n}, dni {d})')
+    firmas_dos_titulares(root)
     director(root)
     sin_datos(root)
 

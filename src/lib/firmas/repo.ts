@@ -2,6 +2,7 @@
 // firma_registrar_escaneo, firma_anular_escaneo) y el bucket privado "firmas".
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Firmas } from '../matriz/calculo';
+import { segundoTitular } from '../matriz/calculo';
 import { DemoRepo } from '../matriz/repo';
 import { accesoGestion, pedir2FA } from '../gestion/acceso';
 
@@ -92,7 +93,7 @@ export class DemoFirmasRepo implements FirmasRepo {
     if (!this.filas) {
       const { socios } = await new DemoRepo().cargar();
       this.filas = socios.map(s => ({
-        ...s.firmas, id: s.id, n_orden: s.n_orden, tipo_socio: s.tipo_socio, nombre: s.nombre,
+        ...s.firmas, id: s.id, n_orden: s.n_orden, tipo_socio: s.tipo_socio, nombre: s.nombre + (segundoTitular(s) ? ` Y ${segundoTitular(s)!.nombre}` : ''),
         telefono: s.telefono ? '•'.repeat(s.telefono.length - 3) + s.telefono.slice(-3) : null, distrito: s.distrito,
         locales: s.locales.map(l => l.codigo), actualizado_en: null, actualizado_por: null, escaneos: [],
       }));

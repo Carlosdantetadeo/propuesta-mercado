@@ -3,7 +3,7 @@
 // Funciones puras: no tocan el DOM (se prueban en tests/unit/matriz.test.ts).
 import { diaLima, sumarMeses, MESES_PLAZO_20 } from '../documentos/datos';
 import { estadoCuenta, etiquetaConcepto, MEDIOS } from './pagos';
-import { alertas, codigoOrden, cronograma, ETAPAS, etapa, etiquetaTipo, pctInicial, resumen, TIPOS, type Parametros, type Socio } from './calculo';
+import { alertas, codigoOrden, cronograma, ETAPAS, etapa, etiquetaTipo, pctInicial, resumen, segundoTitular, TIPOS, type Parametros, type Socio } from './calculo';
 
 export type Celda = string | number | null | undefined;
 export type Tabla = { archivo: string; filas: Celda[][] };
@@ -30,17 +30,20 @@ const dia = (hoy: string) => hoy.slice(0, 10);
 export const fechaPago3Meses = (s: { forma_pago: string; firmas: { cita_contrato: string | null } }) =>
   s.forma_pago === 'CONTADO' || !s.firmas.cita_contrato ? null : sumarMeses(diaLima(s.firmas.cita_contrato), MESES_PLAZO_20);
 
+/** "TITULAR 1 Y TITULAR 2" cuando hay dos titulares. */
+const titulares = (s: Socio) => s.nombre + (segundoTitular(s) ? ` Y ${segundoTitular(s)!.nombre}` : '');
+
 // ------------------------------------------------------------------ 0. matriz completa
 export function reporteMatriz(lista: Socio[], p: Parametros, hoyISO = new Date().toISOString()): Celda[][] {
   const cab = ['N° orden', 'Categoría', 'Nombre', 'DNI', 'Teléfono', 'Dirección', 'Distrito', 'Estado civil', 'Cónyuge', 'DNI cónyuge',
-    'Co-comprador', 'DNI co-comprador', 'Forma de pago', 'Rubro', 'Locales', 'Precio total', 'Descuento', 'Precio final',
+    'Cónyuge también titular', 'Segundo titular', 'DNI segundo titular', 'Forma de pago', 'Rubro', 'Locales', 'Precio total', 'Descuento', 'Precio final',
     'Pago anticipado', '% de cada pago (firma y 3 meses)', 'Pago a la firma del contrato', '2.º pago (máx. 3 meses)',
     'Fecha pago 3 meses (cita + 3 meses)', 'Monto a financiar / pago final', 'N° cuotas', 'Inicio cuotas', 'Cuota mensual', 'Total a pagar', 'Pagado', 'Saldo',
     'Cuotas atrasadas', 'Etapa', 'Pendientes'];
   return [cab, ...ordenar(lista).map(s => {
     const r = resumen(s, p), e = estadoCuenta(s, s.pagos ?? [], p, hoyISO);
     return [codigoOrden(s), etiquetaTipo(s.tipo_socio), s.nombre, s.dni, s.telefono, s.direccion, s.distrito, s.estado_civil,
-      s.conyuge_nombre, s.conyuge_dni, s.cocomprador_nombre, s.cocomprador_dni, s.forma_pago === 'CONTADO' ? 'AL CONTADO' : 'CUOTAS',
+      s.conyuge_nombre, s.conyuge_dni, s.conyuge_cotitular ? 'SÍ' : '', s.cocomprador_nombre, s.cocomprador_dni, s.forma_pago === 'CONTADO' ? 'AL CONTADO' : 'CUOTAS',
       s.rubro, s.locales.map(l => l.codigo).join(' / '), r.precio_total, s.descuento, r.precio_final, s.pago_anticipado,
       `${pctInicial(s.tipo_socio)}%`, s.contrato_10, s.pago_3_meses, fecha(fechaPago3Meses(s)), r.monto_financiar,
       s.forma_pago === 'CONTADO' ? '' : s.n_cuotas, fecha(s.inicio_cuotas), r.cuota_mensual || '', e.total_a_pagar, e.total_pagado, e.saldo,
@@ -101,7 +104,7 @@ export function reporteCobranza(lista: Socio[], p: Parametros, hoyISO = new Date
       : !e.segundo.completo && dias != null && dias <= 30 ? '2.º pago vence en 30 días o menos'
       : !firma ? 'Sin fecha de firma' : 'Al día';
     const sig = e.cuotas.siguiente;
-    return { s, limite, rango: SITUACIONES.indexOf(situacion), fila: [codigoOrden(s), etiquetaTipo(s.tipo_socio), s.nombre, s.telefono,
+    return { s, limite, rango: SITUACIONES.indexOf(situacion), fila: [codigoOrden(s), etiquetaTipo(s.tipo_socio), titulares(s), s.telefono,
       contado ? 'AL CONTADO' : 'CUOTAS', etiquetaEtapa(s), fecha(firma),
       e.firma.debe, e.firma.pagado, falta(e.firma),
       fecha(limite), contado ? '' : e.segundo.debe, contado ? '' : e.segundo.pagado, contado ? '' : falta(e.segundo), dias ?? '',
@@ -153,7 +156,7 @@ export function reporteFirmas(lista: Socio[], p: Parametros): Celda[][] {
     'Fecha y hora de cita', 'Nota de la cita', 'Contrato firmado', 'Letras pendientes', 'Documentos', 'Lo que falta completar'];
   return [cab, ...ordenar(lista).map(s => {
     const f = s.firmas, a = alertas(s, p);
-    return [codigoOrden(s), etiquetaTipo(s.tipo_socio), s.nombre, s.telefono, etiquetaEtapa(s), siNo(f.anexo_enviado), siNo(f.anexo_firmado),
+    return [codigoOrden(s), etiquetaTipo(s.tipo_socio), titulares(s), s.telefono, etiquetaEtapa(s), siNo(f.anexo_enviado), siNo(f.anexo_firmado),
       siNo(f.programado || !!f.cita_contrato), f.cita_contrato ? `${fecha(f.cita_contrato)} ${f.cita_contrato.slice(11, 16)}` : '',
       f.cita_nota, siNo(f.contrato_firmado), f.letras_pendientes, a.length ? 'BLOQUEADOS' : 'LISTOS', a.join(' · ')];
   })];
@@ -162,10 +165,10 @@ export function reporteFirmas(lista: Socio[], p: Parametros): Celda[][] {
 // ------------------------------------------------------------------ 5. locales vendidos
 export function reporteLocales(lista: Socio[]): Celda[][] {
   const cab = ['Puesto', 'Área (m²)', 'Coeficiente', 'Ubicación', 'Rubro', 'Precio', 'N° orden', 'Categoría', 'Titular', 'DNI',
-    'Co-titular (cónyuge o co-comprador)', 'Forma de pago', 'Etapa'];
+    'Segundo titular', 'DNI segundo titular', 'Cónyuge (firma, no titular)', 'Forma de pago', 'Etapa'];
   const filas = lista.flatMap(s => s.locales.map(l => [l.codigo, l.area, l.coeficiente == null ? '' : `${(l.coeficiente * 100).toFixed(3)}%`,
     l.ubicacion, l.rubro || s.rubro, l.precio, codigoOrden(s), etiquetaTipo(s.tipo_socio), s.nombre, s.dni,
-    s.conyuge_nombre || s.cocomprador_nombre, s.forma_pago === 'CONTADO' ? 'AL CONTADO' : 'CUOTAS', etiquetaEtapa(s)] as Celda[]));
+    segundoTitular(s)?.nombre, segundoTitular(s)?.dni, s.conyuge_cotitular ? '' : s.conyuge_nombre, s.forma_pago === 'CONTADO' ? 'AL CONTADO' : 'CUOTAS', etiquetaEtapa(s)] as Celda[]));
   // orden natural por puesto: A-9 antes que A-10
   filas.sort((a, b) => String(a[0]).localeCompare(String(b[0]), 'es', { numeric: true }));
   const total = r2(lista.reduce((t, s) => t + s.locales.reduce((u, l) => u + (Number(l.precio) || 0), 0), 0));
@@ -178,7 +181,7 @@ export function reportePagos(lista: Socio[]): Celda[][] {
     'Registrado el'];
   const filas = lista.flatMap(s => (s.pagos ?? []).map(x => ({ x, s })))
     .sort((a, b) => a.x.fecha.localeCompare(b.x.fecha) || a.x.creado_en.localeCompare(b.x.creado_en))
-    .map(({ x, s }) => [fecha(x.fecha), codigoOrden(s), etiquetaTipo(s.tipo_socio), s.nombre, etiquetaConcepto(x.concepto, x.cuota_n), x.monto,
+    .map(({ x, s }) => [fecha(x.fecha), codigoOrden(s), etiquetaTipo(s.tipo_socio), titulares(s), etiquetaConcepto(x.concepto, x.cuota_n), x.monto,
       MEDIOS.find(m => m.id === x.medio)?.label ?? x.medio, x.operacion, x.nota, x.anulado ? 'ANULADO' : 'VÁLIDO', x.anulado_motivo,
       `${fecha(x.creado_en)} ${new Date(x.creado_en).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Lima' })}`] as Celda[]);
   const validos = lista.flatMap(s => (s.pagos ?? []).filter(x => !x.anulado));

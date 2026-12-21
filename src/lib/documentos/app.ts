@@ -1,6 +1,6 @@
 // Panel /gestion/documentos: buscar socio -> marcar documentos -> ver e imprimir (cada uno por separado).
 import { supabase } from '../supabase';
-import { codigoOrden, etiquetaTipo, type Parametros, type Socio } from '../matriz/calculo';
+import { codigoOrden, etiquetaTipo, segundoTitular, type Parametros, type Socio } from '../matriz/calculo';
 import { DOCUMENTOS, datosPlantilla, faltantes, type Director, type TipoDoc } from './datos';
 import { descargar, errorPlantilla, llenarPlantilla, vistaPrevia } from './generar';
 import { iniciarConstancias } from './constancias';
@@ -111,7 +111,7 @@ function pintarSocio() {
   if (!actual) return;
   const { socio: s, fila: f } = actual;
   $('sel-sub').textContent = [`N° ${codigoOrden(s)}`, etiquetaTipo(s.tipo_socio), `DNI ${f.dni || '—'}`,
-    s.estado_civil, s.conyuge_nombre ? `Cónyuge: ${s.conyuge_nombre}` : '', s.cocomprador_nombre ? `Co-comprador: ${s.cocomprador_nombre}` : '', s.forma_pago === 'CONTADO' ? 'Al contado' : ''].filter(Boolean).join(' · ');
+    s.estado_civil, s.conyuge_nombre ? `Cónyuge${s.conyuge_cotitular ? ' y titular' : ''}: ${s.conyuge_nombre}` : '', s.cocomprador_nombre ? `Segundo titular: ${s.cocomprador_nombre}` : '', s.forma_pago === 'CONTADO' ? 'Al contado' : ''].filter(Boolean).join(' · ');
   $('sel-locales').innerHTML = s.locales.map(l => `<span class="chip">${esc(l.codigo)}</span>`).join('') || '<span class="chip">Sin locales</span>';
   for (const d of [...elegidos]) if (faltantes(d, s, actual.params).length) elegidos.delete(d);
   $('docs-cards').innerHTML = DOCUMENTOS.map(d => {
