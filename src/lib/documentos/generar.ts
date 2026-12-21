@@ -47,6 +47,8 @@ const MM = 96 / 25.4; // px por mm
 const alto = (s: HTMLElement) => (s.classList.contains('apaisada') ? 210 : 297) * MM;
 const AJUSTE_MAX = 1.45;
 const AJUSTE_MAX_WORD = 1.8;
+/** Cuanto mas abajo del limite se parte una tabla larga (la hoja luego se ajusta). */
+const HOLGURA_TABLA = 1.11;
 
 /**
  * docx-preview dibuja cada seccion del Word como una hoja y no pagina el texto. Estos Word
@@ -224,6 +226,11 @@ function paginar(d: Document, info: Seccion[]) {
       k++; continue;
     }
     const tope = limite(s);
+    // las tablas largas (cronograma) se parten un poco mas abajo y la hoja se ajusta: el
+    // navegador dibuja las filas mas altas que Word, que pone 22 cuotas por hoja (aqui salian 20
+    // y las firmas pasaban a una hoja de mas)
+    const iniHoja = primeraLinea(s);
+    const topeTabla = iniHoja + (tope - iniHoja) * HOLGURA_TABLA;
     const destino = nuevaHoja(s);
     let movido = false;
     for (const art of contenido(s)) {
@@ -238,7 +245,7 @@ function paginar(d: Document, info: Seccion[]) {
         if (rb.bottom <= tope) continue;
         if (b.tagName === 'TABLE' && rb.top < tope) {
           const filas = [...b.querySelectorAll<HTMLElement>(':scope > tbody > tr, :scope > tr')];
-          const corte = filas.findIndex(f => f.getBoundingClientRect().bottom > tope);
+          const corte = filas.findIndex(f => f.getBoundingClientRect().bottom > topeTabla);
           if (corte > 0) {
             const t2 = b.cloneNode(false) as HTMLElement;
             const cuerpo = document.createElement('tbody');
@@ -257,6 +264,8 @@ function paginar(d: Document, info: Seccion[]) {
       }
     }
     if (!movido || !contenido(destino).length) { destino.remove(); k++; continue; }
+    const rs = desborde(s);
+    if (rs > 1.001) for (const a of contenido(s)) a.style.zoom = String((parseFloat(a.style.zoom || '1') / rs) * 0.995);
     k++;
   }
 
