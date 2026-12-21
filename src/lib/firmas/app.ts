@@ -144,7 +144,7 @@ function pintarFicha() {
   $<HTMLAnchorElement>('f-docs').href = `/gestion/documentos?socio=${f.id}`;
   const vig = (d: DocEscaneo) => f.escaneos.filter(e => e.documento === d && !e.anulado);
   const deshacer = (campo: string) => admin ? `<button class="link" data-quitar="${campo}">Desmarcar</button>` : '';
-  const subir = (doc: DocEscaneo, txt: string) => `<label class="btn sm primary">${txt}<input type="file" data-subir="${doc}" accept="application/pdf,image/jpeg,image/png" hidden /></label>`;
+  const opcional = (doc: DocEscaneo) => `<label class="btn sm">Subir escaneo (opcional)…<input type="file" data-subir="${doc}" accept="application/pdf,image/jpeg,image/png" hidden /></label>`;
   const paso = (ok: boolean, activo: boolean, titulo: string, cuerpo: string) =>
     `<li class="${ok ? 'ok' : activo ? 'activo' : ''}"><i>${ok ? '✓' : ''}</i><div><b>${titulo}</b>${cuerpo}</div></li>`;
   const e = etapa(f);
@@ -154,8 +154,8 @@ function pintarFicha() {
       f.anexo_enviado ? `<p>Enviado. ${deshacer('anexo_enviado')}</p>`
         : `<p>Imprime el Anexo I en <a href="/gestion/documentos?socio=${f.id}">Documentos</a> y entrégaselo al socio para que lo revise y firme.</p><button class="btn sm primary" data-marcar="anexo_enviado">Marcar como enviado</button>`),
     paso(f.anexo_firmado, e === 'anexo_enviado', 'Anexo I firmado',
-      f.anexo_firmado ? `<p>${vig('anexo-i').length ? `Escaneo: ${esc(vig('anexo-i')[0].nombre_archivo)}` : 'Marcado como firmado (sin escaneo en el sistema).'} ${deshacer('anexo_firmado')}</p>`
-        : `<p>Cuando el socio devuelva el Anexo I firmado, escanéalo y súbelo: el paso queda marcado solo.</p>${subir('anexo-i', 'Subir Anexo I firmado…')}`),
+      f.anexo_firmado ? `<p>${vig('anexo-i').length ? `Escaneo: ${esc(vig('anexo-i')[0].nombre_archivo)}` : 'Firmado (sin escaneo).'} ${deshacer('anexo_firmado')}</p>${vig('anexo-i').length ? '' : opcional('anexo-i')}`
+        : `<p>Cuando el socio devuelva el Anexo I firmado, márcalo. Subir el escaneo es opcional.</p><button class="btn sm primary" data-marcar="anexo_firmado">Marcar como firmado</button> ${opcional('anexo-i')}`),
     paso(f.programado || !!f.cita_contrato, e === 'anexo_firmado', 'Cita para firmar el contrato',
       `<div class="cita-form">
         <label class="f">Fecha y hora (Lima)<input type="datetime-local" id="cita" value="${citaVal}" ${f.contrato_firmado ? 'disabled' : ''} /></label>
@@ -163,8 +163,8 @@ function pintarFicha() {
         ${f.contrato_firmado ? '' : `<button class="btn sm ${f.cita_contrato ? '' : 'primary'}" id="btn-cita">${f.cita_contrato ? 'Reprogramar' : 'Programar cita'}</button>`}
       </div>${f.programado && admin && !f.contrato_firmado ? `<p>${deshacer('programado')} <span class="faint">(quita la marca de cita)</span></p>` : ''}`),
     paso(f.contrato_firmado, e === 'cita', 'Contrato firmado',
-      f.contrato_firmado ? `<p>${vig('contrato').length ? `Escaneo: ${esc(vig('contrato')[0].nombre_archivo)}` : 'Marcado como firmado (sin escaneo en el sistema).'} ${deshacer('contrato_firmado')}</p>`
-        : `<p>Después de la firma, escanea el contrato completo (con Anexo I y cronograma) y súbelo.</p>${subir('contrato', 'Subir contrato firmado…')}`),
+      f.contrato_firmado ? `<p>${vig('contrato').length ? `Escaneo: ${esc(vig('contrato')[0].nombre_archivo)}` : 'Firmado (sin escaneo).'} ${deshacer('contrato_firmado')}</p>${vig('contrato').length ? '' : opcional('contrato')}`
+        : `<p>Después de la firma, márcalo. Subir el escaneo es opcional.</p><button class="btn sm primary" data-marcar="contrato_firmado">Marcar como firmado</button> ${opcional('contrato')}`),
   ];
   $('pasos').innerHTML = pasos.join('');
   $<HTMLTextAreaElement>('letras').value = f.letras_pendientes || '';

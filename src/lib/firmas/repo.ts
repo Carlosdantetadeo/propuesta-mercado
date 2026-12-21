@@ -108,10 +108,6 @@ export class DemoFirmasRepo implements FirmasRepo {
   private tocar(f: FilaFirma) { f.actualizado_en = new Date().toISOString(); f.actualizado_por = 'Demostración'; }
   async actualizar(id: string, c: CambiosFirma, actualizadoEn: string | null) {
     const f = await this.fila(id, actualizadoEn);
-    for (const k of ['anexo_firmado', 'contrato_firmado'] as const) {
-      const doc = k === 'anexo_firmado' ? 'anexo-i' : 'contrato';
-      if (c[k] && !f[k] && !f.escaneos.some(e => e.documento === doc && !e.anulado)) throw new Error('Primero sube el escaneo del documento firmado');
-    }
     Object.assign(f, c);
     this.tocar(f);
   }
