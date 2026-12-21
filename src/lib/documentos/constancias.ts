@@ -7,6 +7,8 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const TIPOS = ['A', 'B', 'C'];
+/** Fecha con que salen las constancias (pedido 2026-12-21); se puede cambiar en la ventana. */
+const FECHA_CONSTANCIA = '2026-12-22';
 
 function trato(estadoCivil: string | null) {
   if (/A$/.test(estadoCivil || '')) return { senor: 'señora', ident: 'identificada' };
@@ -91,7 +93,7 @@ export function iniciarConstancias(opts: {
   }
 
   async function abrir() {
-    $<HTMLInputElement>('ca-fecha').value = $<HTMLInputElement>('ca-fecha').value || opts.fechaHoy();
+    $<HTMLInputElement>('ca-fecha').value = $<HTMLInputElement>('ca-fecha').value || FECHA_CONSTANCIA;
     $('ca-err').hidden = true;
     $('constancias').hidden = false;
     $('ca-lista').innerHTML = '<li class="vacio">Cargando socios…</li>';
@@ -102,7 +104,7 @@ export function iniciarConstancias(opts: {
 
   async function imprimir() {
     const btn = $<HTMLButtonElement>('ca-imprimir');
-    const fecha = $<HTMLInputElement>('ca-fecha').value || opts.fechaHoy();
+    const fecha = $<HTMLInputElement>('ca-fecha').value || FECHA_CONSTANCIA;
     const enBlanco = $<HTMLInputElement>('ca-dia-blanco').checked;
     const err = $('ca-err'); err.hidden = true;
     btn.disabled = true; btn.textContent = 'Preparando…';
