@@ -80,6 +80,39 @@ def cortes_de_word(root, duplicados):
     return ids
 
 
+def marcar(p):
+    """Pone el corte de hoja al inicio del parrafo p."""
+    r = etree.Element(q('r'))
+    etree.SubElement(r, q('lastRenderedPageBreak'))
+    ppr = p.find(q('pPr'))
+    if ppr is not None:
+        ppr.addnext(r)
+    else:
+        p.insert(0, r)
+
+
+def cortes_fijos(root):
+    """Cortes del Anexo I que no dependen del ejemplo: en el Word el corte de la hoja 11 cae en
+    las filas de precios de los locales, que cambian con cada socio (con un local todo se
+    comprime en una hoja y el contrato sale con una menos; con varios se parte en cualquier
+    fila). Siempre: hoja nueva en el desglose financiero, y el titulo DATOS DE PAGO va con su
+    contenido (Word lo deja solo al pie)."""
+    filas = list(root.iter(q('tr')))
+    tiene = lambda f: any(True for _ in f.iter(q('lastRenderedPageBreak')))
+    primer_p = lambda f: next(f.iter(q('p')))
+    for i, f in enumerate(filas):
+        t = texto(f)
+        if '{titulo_desglose}' in t and not tiene(f):
+            marcar(primer_p(f))
+        if t.strip() == 'DATOS DE PAGO' and i + 1 < len(filas) and tiene(filas[i + 1]) and not tiene(f):
+            for lr in list(filas[i + 1].iter(q('lastRenderedPageBreak'))):
+                r = lr.getparent()
+                r.remove(lr)
+                if len(r) == 0:
+                    r.getparent().remove(r)
+            marcar(primer_p(f))
+
+
 def aplicar(plantilla, ids):
     zin = zipfile.ZipFile(plantilla)
     root = etree.fromstring(zin.read('word/document.xml'))
@@ -91,14 +124,9 @@ def aplicar(plantilla, ids):
         p = por_id.get(pid)
         if p is None:
             continue
-        r = etree.Element(q('r'))
-        etree.SubElement(r, q('lastRenderedPageBreak'))
-        ppr = p.find(q('pPr'))
-        if ppr is not None:
-            ppr.addnext(r)
-        else:
-            p.insert(0, r)
+        marcar(p)
         n += 1
+    cortes_fijos(root)
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as zout:
         for info in zin.infolist():
