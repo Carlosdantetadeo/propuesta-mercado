@@ -51,6 +51,7 @@ before(async () => {
   await db.exec(await readFile('supabase/migrations/202612190001_matriz_ajustes.sql', 'utf8'));
   await db.exec(await readFile('supabase/migrations/202612200001_compradores.sql', 'utf8'));
   await db.exec(await readFile('supabase/migrations/202612210001_pagos.sql', 'utf8'));
+  await db.exec(await readFile('supabase/migrations/202612220001_dos_superadmins.sql', 'utf8'));
   U.lector = '40000000-0000-4000-8000-000000000004';
   for (const [k, uid] of Object.entries(U)) {
     await db.query('insert into auth.users values($1)', [uid]);
@@ -133,8 +134,10 @@ test('escritura: solo el editor unico con 2FA', async () => {
   assert.equal((await db.query('select count(*)::int c from socio_locales')).rows[0].c, 4);
 });
 
-test('solo puede haber un superadmin; el acceso no se asigna desde la app', async () => {
-  await rejects(db.query("update perfiles set acceso_gestion='superadmin' where id=$1", [U.admin2]), /perfiles_un_solo_superadmin/);
+test('puede haber dos superadmins; el acceso no se asigna desde la app', async () => {
+  // 2026-12-22: se permite un 2.o superadmin (solo desde el SQL Editor)
+  assert.equal((await db.query("update perfiles set acceso_gestion='superadmin' where id=$1", [U.admin2])).affectedRows, 1);
+  await db.query('update perfiles set acceso_gestion=null where id=$1', [U.admin2]);
   await rejects(db.query("update perfiles set acceso_gestion='jefe' where id=$1", [U.admin2]), /check/);
   // ni el admin de Puestos ni el superadmin pueden darse acceso desde la app
   await rejects(as('admin2', "update perfiles set acceso_gestion='comercial' where id=$1", [U.admin2]), /permission denied/);
