@@ -231,6 +231,7 @@ tbody tr.clic{cursor:pointer}
 .hist li{list-style:none;padding:9px 0;border-bottom:1px solid var(--line2)}
 .hist li:last-child{border:0}
 .hist time{color:var(--faint);font-size:11.5px;margin-right:6px}
+.hist .actor{color:var(--brand)}
 .hist .diff{display:block;color:var(--muted);margin-top:3px;font-variant-numeric:tabular-nums}
 .hist .diff del{color:var(--red-ink)}.hist .diff ins{color:var(--green-ink);text-decoration:none}
 /* 2FA */
