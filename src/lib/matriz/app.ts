@@ -449,7 +449,7 @@ async function abrirEliminados() {
     $('elims-list').innerHTML = l.map(e => {
       const c = e.copia || {}, loc = (c.locales || []).map((x: any) => x.codigo).join(', ');
       return `<li><time>${new Date(e.eliminado_en).toLocaleString('es-PE')}</time><b>N° ${esc(codigoOrden({ n_orden: e.n_orden, tipo_socio: (e.copia || {}).tipo_socio ?? null }))} · ${esc(e.nombre)}</b> · ${esc(etiquetaTipo(c.tipo_socio))}
-        <span class="diff">Motivo: ${esc(e.motivo)}<br>DNI ${esc(c.dni || '—')} · locales: ${esc(loc || '—')}</span></li>`;
+        <span class="diff">Motivo: ${esc(e.motivo)}${porQuien(e.actor)}<br>DNI ${esc(c.dni || '—')} · locales: ${esc(loc || '—')}</span></li>`;
     }).join('') || '<li style="color:var(--faint)">No hay eliminados.</li>';
   } catch (e: any) { $('elims-list').innerHTML = `<li>No se pudo cargar: ${esc(e?.message)}</li>`; }
 }
@@ -545,14 +545,16 @@ async function cargarTitulares(id: string) {
         p.cocomprador_nombre ? `${p.cocomprador_nombre} (DNI ${p.cocomprador_dni || '—'})` : null].filter(Boolean).join(', ');
       return `<li><time>Traspaso del ${esc(fecha(t.fecha))}</time><b>${esc(a.nombre)}</b> (DNI ${esc(a.dni || '—')})${dos(a) ? ' y ' + esc(dos(a)) : ''}
         → <b>${esc(n.nombre)}</b> (DNI ${esc(n.dni || '—')})
-        <span class="diff">Motivo: ${esc(t.motivo)} · registrado el ${esc(new Date(t.creado_en).toLocaleString('es-PE'))}</span></li>`;
+        <span class="diff">Motivo: ${esc(t.motivo)} · registrado el ${esc(new Date(t.creado_en).toLocaleString('es-PE'))}${porQuien(t.actor)}</span></li>`;
     }).join('');
     show('f-tit-sec', l.length > 0);
   } catch { show('f-tit-sec', false); }
 }
 
 // ------------------------------------------------------------------ historial
-const ETIQUETAS: Record<string, string> = { socios: 'Datos del socio', socio_locales: 'Locales', socio_firmas: 'Proceso de firma' };
+const ETIQUETAS: Record<string, string> = { socios: 'Datos del socio', socio_locales: 'Locales', socio_firmas: 'Proceso de firma',
+  socio_pagos: 'Pagos', firma_escaneos: 'Escaneos de firma' };
+const porQuien = (actor: string | null) => (actor ? ` · por <b class="actor">${esc(actor)}</b>` : '');
 const IGNORAR = new Set(['version', 'actualizado_en', 'creado_en', 'id', 'socio_id']);
 function legible(v: unknown) {
   if (v == null || v === '') return '—';
@@ -574,7 +576,7 @@ async function cargarHistorial(id: string) {
       const detalle = c.tabla === 'socio_locales' && c.accion !== 'update'
         ? `${esc((despues.puesto_codigo || antes.puesto_codigo) ?? '')} ${despues.precio != null ? '· ' + usd0(Number(despues.precio)) : ''}`
         : claves.slice(0, 8).map(k => `${esc(k.replace(/_/g, ' '))}: <del>${esc(legible(antes[k]))}</del> → <ins>${esc(legible(despues[k]))}</ins>`).join('<br>');
-      return `<li><time>${new Date(c.creada_en).toLocaleString('es-PE')}</time><b>${esc(ETIQUETAS[c.tabla] || c.tabla)}</b> · ${accion}${detalle ? `<span class="diff">${detalle}</span>` : ''}</li>`;
+      return `<li><time>${new Date(c.creada_en).toLocaleString('es-PE')}</time><b>${esc(ETIQUETAS[c.tabla] || c.tabla)}</b> · ${accion}${porQuien(c.actor)}${detalle ? `<span class="diff">${detalle}</span>` : ''}</li>`;
     }).join('') || '<li style="color:var(--faint)">Sin cambios registrados desde la migración.</li>';
   } catch (e: any) { $('f-hist').innerHTML = `<li>No se pudo cargar el historial: ${esc(e?.message)}</li>`; }
 }

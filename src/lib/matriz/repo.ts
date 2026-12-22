@@ -8,7 +8,9 @@ import type { Pago, PagoNuevo } from './pagos';
 
 /** precio = precio de lista del puesto (catalogo, tabla puestos); el pactado con el socio va en socio_locales. */
 export type PuestoRef = { codigo: string; area: number | null; precio: number | null; estado: string; rubro: string | null };
+/** actor = nombre de quien hizo el cambio; SIN_USUARIO si se hizo directo en Supabase; null si no se pudo saber. */
 export type Cambio = { creada_en: string; tabla: string; accion: string; actor: string | null; antes: any; despues: any };
+export const SIN_USUARIO = 'Supabase (sin usuario)';
 export type Carga = {
   socios: Socio[]; params: Parametros; coefs: Map<number, number>; puestos: PuestoRef[];
   editor: boolean; nombre: string;
@@ -189,12 +191,23 @@ export class SupabaseRepo implements MatrizRepo {
     return { ...socioDesdeVista(v.data), pagos: (pg.data || []).map(pagoDesdeFila) };
   }
 
+  /** Traduce actor_id a nombre (rpc matriz_actores, 202612220003). Si la funcion no esta aplicada, actor = null. */
+  private async conNombres<T extends { actor_id: string | null }>(filas: T[]): Promise<(T & { actor: string | null })[]> {
+    const ids = [...new Set(filas.map(f => f.actor_id).filter((x): x is string => !!x))];
+    let nombres = new Map<string, string>(), ok = true;
+    if (ids.length) {
+      const { data, error } = await this.sb.rpc('matriz_actores', { p_ids: ids });
+      if (error) ok = false; else nombres = new Map((data || []).map((r: any) => [r.id, r.nombre]));
+    }
+    return filas.map(f => ({ ...f, actor: !f.actor_id ? SIN_USUARIO : ok ? nombres.get(f.actor_id) ?? 'Usuario eliminado' : null }));
+  }
+
   async historial(id: string): Promise<Cambio[]> {
     const { data, error } = await this.sb.from('matriz_auditoria').select('creada_en,tabla,accion,actor_id,antes,despues')
       .or(`registro_id.eq.${id},despues->>socio_id.eq.${id},antes->>socio_id.eq.${id}`)
       .order('creada_en', { ascending: false }).limit(100);
     if (error) throw new Error(error.message);
-    return (data || []).map((c: any) => ({ ...c, actor: c.actor_id }));
+    return this.conNombres((data || []) as any[]);
   }
 
   async eliminarSocio(id: string, version: number, motivo: string, confirmacion: string) {
@@ -218,14 +231,14 @@ export class SupabaseRepo implements MatrizRepo {
     const { data, error } = await this.sb.from('socio_titularidades').select('creado_en,fecha,motivo,anterior,nuevo,actor_id')
       .eq('socio_id', id).order('creado_en', { ascending: false });
     if (error) throw new Error(error.message);
-    return (data || []).map((t: any) => ({ ...t, actor: t.actor_id }));
+    return this.conNombres((data || []) as any[]);
   }
 
   async eliminados(): Promise<Eliminado[]> {
     const { data, error } = await this.sb.from('socios_eliminados').select('eliminado_en,n_orden,nombre,motivo,actor_id,copia')
       .order('eliminado_en', { ascending: false }).limit(500);
     if (error) throw new Error(error.message);
-    return (data || []).map((e: any) => ({ ...e, actor: e.actor_id }));
+    return this.conNombres((data || []) as any[]);
   }
 }
 

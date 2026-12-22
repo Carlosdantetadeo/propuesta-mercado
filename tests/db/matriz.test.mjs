@@ -56,6 +56,7 @@ before(async () => {
   await db.exec(await readFile('supabase/migrations/202612210004_dos_titulares.sql', 'utf8'));
   await db.exec(await readFile('supabase/migrations/202612220001_dos_superadmins.sql', 'utf8'));
   await db.exec(await readFile('supabase/migrations/202612220002_cambio_titularidad.sql', 'utf8'));
+  await db.exec(await readFile('supabase/migrations/202612220003_nombres_historial.sql', 'utf8'));
   U.lector = '40000000-0000-4000-8000-000000000004';
   for (const [k, uid] of Object.entries(U)) {
     await db.query('insert into auth.users values($1)', [uid]);
@@ -421,4 +422,15 @@ test('cambio de titularidad: conserva locales y pagos, reinicia firmas y guarda 
   assert.equal(t[0].motivo, 'Venta del puesto');
   assert.equal((await as('asesor', 'select count(*)::int n from socio_titularidades', [], false)).rows[0].n, 0); // el comercial no lo ve
   await rejects(as('editor', 'delete from socio_titularidades'), /permission denied/);
+});
+
+test('historial: el superadmin con 2FA ve el nombre de quien hizo cada cambio', async () => {
+  const ids = [U.editor, U.asesor];
+  const r = (await as('editor', 'select id, nombre from matriz_actores($1) order by nombre', [ids])).rows;
+  assert.deepEqual(r.map(x => x.nombre), ['asesor', 'editor']);
+  await rejects(as('editor', 'select * from matriz_actores($1)', [ids], false), /Sin permiso/); // sin 2FA
+  await rejects(as('asesor', 'select * from matriz_actores($1)', [ids], false), /Sin permiso/);
+  // cada cambio guarda quien lo hizo
+  const a = (await db.query("select actor_id from matriz_auditoria where tabla = 'socios' and actor_id is not null limit 1")).rows[0];
+  assert.ok(a?.actor_id);
 });
