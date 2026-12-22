@@ -51,7 +51,11 @@ before(async () => {
   await db.exec(await readFile('supabase/migrations/202612190001_matriz_ajustes.sql', 'utf8'));
   await db.exec(await readFile('supabase/migrations/202612200001_compradores.sql', 'utf8'));
   await db.exec(await readFile('supabase/migrations/202612210001_pagos.sql', 'utf8'));
+  await db.exec(await readFile('supabase/migrations/202612210002_firmas_escaneo_opcional.sql', 'utf8'));
+  await db.exec(await readFile('supabase/migrations/202612210003_constancia_accionista.sql', 'utf8'));
+  await db.exec(await readFile('supabase/migrations/202612210004_dos_titulares.sql', 'utf8'));
   await db.exec(await readFile('supabase/migrations/202612220001_dos_superadmins.sql', 'utf8'));
+  await db.exec(await readFile('supabase/migrations/202612220002_cambio_titularidad.sql', 'utf8'));
   U.lector = '40000000-0000-4000-8000-000000000004';
   for (const [k, uid] of Object.entries(U)) {
     await db.query('insert into auth.users values($1)', [uid]);
@@ -231,9 +235,8 @@ test('firmas: el comercial avanza el proceso, con control de concurrencia', asyn
   assert.equal((await fila(S2_)).contrato_firmado, false);
 });
 
-test('firmas: marcar firmado exige escaneo; subir el escaneo marca el paso; anular lo revierte', async () => {
-  const f = await fila(S2_);
-  await rejects(as('asesor', `select firma_actualizar($1, '{"contrato_firmado":true}', $2)`, [S2_, f.actualizado_en], false), /Primero sube el escaneo/);
+// 2026-12-21 (202612210002): marcar firmado ya NO exige escaneo; el escaneo es opcional.
+test('firmas: subir el escaneo marca el paso; anular lo revierte', async () => {
   // registrar sin haber subido el archivo
   await rejects(as('asesor', "select firma_registrar_escaneo($1,'contrato',$2,'c.pdf',100)", [S2_, `${S2_}/no-existe.pdf`], false), /no se subió/);
   // ruta de otro socio
@@ -379,4 +382,43 @@ test('pagos: al eliminar a la persona, sus pagos quedan en la copia del historia
   assert.equal(copia.pagos.length, 2);
   assert.ok(copia.pagos.some(p => p.anulado && p.anulado_motivo === 'monto mal digitado'));
   assert.equal((await db.query('select count(*)::int n from socio_pagos where socio_id = $1', [C2])).rows[0].n, 0);
+});
+
+// ------------------------------------------------------------------ cambio de titularidad 2026-12-22
+test('cambio de titularidad: conserva locales y pagos, reinicia firmas y guarda el titular anterior', async () => {
+  await db.query(`insert into socio_firmas(socio_id,anexo_enviado,anexo_firmado,programado,contrato_firmado,letras_pendientes)
+    values ($1,true,true,true,true,'60 LETRAS') on conflict (socio_id) do update set anexo_enviado=true,anexo_firmado=true,
+    programado=true,contrato_firmado=true,letras_pendientes='60 LETRAS'`, [S1]);
+  await db.query(`insert into firma_escaneos(socio_id,documento,ruta,nombre_archivo,tamano,subido_por)
+    values ($1,'contrato',$2,'contrato.pdf',100,$3)`, [S1, `${S1}/tit-contrato.pdf`, U.asesor]);
+  await db.query(`insert into socio_pagos(socio_id,fecha,concepto,monto,medio) values ($1,'2026-12-01','FIRMA',1000,'EFECTIVO')`, [S1]);
+  const antes = (await db.query('select nombre,dni,version from socios where id=$1', [S1])).rows[0];
+  const cuenta = async t => (await db.query(`select count(*)::int n from ${t} where socio_id=$1`, [S1])).rows[0].n;
+  const [loc, pag] = [await cuenta('socio_locales'), await cuenta('socio_pagos')];
+  const nuevo = JSON.stringify({ nombre: ' nuevo  titular de prueba ', dni: '41234567', estado_civil: 'SOLTERO', telefono: '999 111 222' });
+  const sql = 'select matriz_cambiar_titular($1,$2,$3,$4,$5) v';
+  await rejects(as('asesor', sql, [S1, antes.version, '2026-12-22', 'Venta del puesto', nuevo], false), /superadministrador/);
+  await rejects(as('editor', sql, [S1, antes.version, '2026-12-22', 'Venta del puesto', nuevo], false), /superadministrador/); // sin 2FA
+  await rejects(as('editor', sql, [S1, antes.version, '2026-12-22', 'x', nuevo]), /motivo/);
+  await rejects(as('editor', sql, [S1, antes.version - 1, '2026-12-22', 'Venta del puesto', nuevo]), /otra sesión/);
+  await rejects(as('editor', sql, [S1, antes.version, '2026-12-22', 'Venta del puesto', JSON.stringify({ nombre: antes.nombre, dni: antes.dni })]), /misma persona/);
+  await rejects(as('editor', sql, [S1, antes.version, '2026-12-22', 'Venta del puesto', JSON.stringify({ nombre: 'SIN DNI' })]), /DNI/);
+  const v = (await as('editor', sql, [S1, antes.version, '2026-12-22', 'Venta del puesto', nuevo])).rows[0].v;
+
+  const s = (await db.query('select nombre,dni,telefono,version from socios where id=$1', [S1])).rows[0];
+  assert.deepEqual([s.nombre, s.dni, s.telefono, s.version], ['NUEVO TITULAR DE PRUEBA', '41234567', '999111222', v]);
+  assert.equal(await cuenta('socio_locales'), loc);
+  assert.equal(await cuenta('socio_pagos'), pag);
+  const f = (await db.query('select * from socio_firmas where socio_id=$1', [S1])).rows[0];
+  assert.deepEqual([f.anexo_enviado, f.anexo_firmado, f.programado, f.contrato_firmado, f.letras_pendientes], [false, false, false, false, null]);
+  const e = (await db.query('select anulado, anulado_motivo from firma_escaneos where socio_id=$1', [S1])).rows;
+  assert.ok(e.every(x => x.anulado && /Cambio de titularidad/.test(x.anulado_motivo)));
+  const t = (await as('editor', 'select * from socio_titularidades where socio_id=$1', [S1])).rows;
+  assert.equal(t.length, 1);
+  assert.equal(t[0].anterior.nombre, antes.nombre);
+  assert.equal(t[0].nuevo.nombre, 'NUEVO TITULAR DE PRUEBA');
+  assert.equal(t[0].firmas_anteriores.contrato_firmado, true);
+  assert.equal(t[0].motivo, 'Venta del puesto');
+  assert.equal((await as('asesor', 'select count(*)::int n from socio_titularidades', [], false)).rows[0].n, 0); // el comercial no lo ve
+  await rejects(as('editor', 'delete from socio_titularidades'), /permission denied/);
 });

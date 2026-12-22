@@ -223,12 +223,18 @@ import '../../styles/admin.css';
           <label class="f"><textarea name="observaciones" maxlength="2000"></textarea></label>
         </section>
 
+        <section class="sec" id="f-tit-sec" hidden>
+          <h3>Titulares anteriores <span class="hint">· cambios de titularidad, no se pueden editar ni borrar</span></h3>
+          <ul class="hist" id="f-tit"></ul>
+        </section>
+
         <section class="sec" id="f-hist-sec">
           <h3>Historial de cambios <span class="hint">· no se puede editar ni borrar</span></h3>
           <ul class="hist" id="f-hist"><li>—</li></ul>
         </section>
       </div>
       <div class="drawer-foot">
+        <button type="button" class="btn" id="f-titular" hidden>Cambio de titularidad…</button>
         <button type="button" class="btn red" id="f-eliminar" hidden>Eliminar…</button>
         <span class="msg" id="f-msg"></span>
         <button type="button" class="btn" data-cerrar>Cancelar</button>
@@ -252,6 +258,53 @@ import '../../styles/admin.css';
       </div>
       <p id="elim-err" class="err" hidden></p>
       <div class="foot"><button type="button" class="btn" id="elim-cancel">Cancelar</button><button type="submit" class="btn red" id="elim-ok">Continuar</button></div>
+    </form>
+  </div>
+
+  <!-- CAMBIO DE TITULARIDAD -->
+  <div id="tit" class="modal-bg" hidden>
+    <form id="tit-form" class="modal wide" style="max-height:92dvh;overflow-y:auto" novalidate>
+      <h2>Cambio de titularidad</h2>
+      <p class="sub" id="tit-quien"></p>
+      <div class="tit-aviso">
+        <b>Qué pasa al confirmar:</b>
+        <ul>
+          <li><b>Se mantienen</b> el N° de orden, la categoría, los locales, las condiciones, las cuotas y los <b>pagos</b> (el nuevo titular sigue con el saldo).</li>
+          <li><b>Las firmas vuelven a «Sin enviar»</b>: hay que imprimir y firmar de nuevo el Anexo I y el contrato. Los escaneos del titular anterior quedan anulados (no se borran).</li>
+          <li>El titular anterior queda guardado en <b>Titulares anteriores</b> con la fecha y el motivo.</li>
+        </ul>
+      </div>
+      <p class="tit-sec">Traspaso</p>
+      <div class="grid">
+        <label class="f">Fecha del traspaso<input id="tit-fecha" type="date" required /></label>
+        <label class="f">Motivo<select id="tit-motivo"><option value="">— Elige —</option><option>Venta o cesión</option><option>Herencia</option><option>Corrección del titular registrado</option><option value="OTRO">Otro</option></select></label>
+        <label class="f w2">Detalle del motivo<input id="tit-detalle" maxlength="300" placeholder="Opcional (obligatorio si eliges «Otro»)" /></label>
+      </div>
+      <p class="tit-sec">Nuevo titular</p>
+      <div class="grid">
+        <label class="f w2">Nombres y apellidos<input id="tit-nombre" maxlength="200" required /></label>
+        <label class="f">DNI / CE<input id="tit-dni" maxlength="12" required /></label>
+        <label class="f">Teléfono<input id="tit-telefono" maxlength="20" inputmode="tel" /></label>
+        <label class="f">Fecha de nacimiento<input id="tit-fecha_nacimiento" type="date" /></label>
+        <label class="f">Caducidad del DNI<input id="tit-dni_caducidad" type="date" /></label>
+        <label class="f inline"><input id="tit-dni_no_caduca" type="checkbox" /> DNI no caduca</label>
+        <label class="f inline"><input id="tit-copia_dni" type="checkbox" /> Tiene copia de DNI</label>
+        <label class="f w2">Dirección<input id="tit-direccion" maxlength="200" /></label>
+        <label class="f">Distrito<input id="tit-distrito" maxlength="80" /></label>
+        <label class="f">Ciudad<input id="tit-ciudad" maxlength="80" /></label>
+        <label class="f">Estado civil<select id="tit-estado_civil"><option value="">—</option></select></label>
+      </div>
+      <div class="grid" id="tit-conyuge" hidden style="margin-top:10px">
+        <label class="f w2">Nombre del cónyuge (firma el contrato)<input id="tit-conyuge_nombre" maxlength="200" /></label>
+        <label class="f">DNI del cónyuge<input id="tit-conyuge_dni" maxlength="12" /></label>
+        <label class="f inline w2"><input id="tit-conyuge_cotitular" type="checkbox" /> El cónyuge también es titular</label>
+      </div>
+      <div class="grid" style="margin-top:10px">
+        <label class="f w2">Segundo titular (si son dos personas y no son esposos)<input id="tit-cocomprador_nombre" maxlength="200" /></label>
+        <label class="f">DNI del segundo titular<input id="tit-cocomprador_dni" maxlength="12" /></label>
+      </div>
+      <p id="tit-err" class="err" hidden></p>
+      <div class="foot"><button type="button" class="btn" id="tit-cancel">Cancelar</button><button type="submit" class="btn primary" id="tit-ok">Confirmar cambio de titularidad</button></div>
     </form>
   </div>
 

@@ -16,6 +16,12 @@ export type LocalInput = { codigo: string; precio: number; ubicacion: string | n
 export type DatosSocio = Omit<Socio, 'id' | 'version' | 'locales' | 'firmas' | 'pagos'>;
 /** Copia de un socio eliminado (historial; no se edita ni se borra). */
 export type Eliminado = { eliminado_en: string; n_orden: number; nombre: string; motivo: string; actor: string | null; copia: any };
+/** Datos personales del titular que entra en un cambio de titularidad. */
+export type NuevoTitular = Pick<Socio, 'nombre' | 'dni' | 'copia_dni' | 'fecha_nacimiento' | 'dni_caducidad' | 'dni_no_caduca'
+  | 'telefono' | 'direccion' | 'distrito' | 'ciudad' | 'estado_civil' | 'conyuge_nombre' | 'conyuge_dni' | 'conyuge_cotitular'
+  | 'cocomprador_nombre' | 'cocomprador_dni'>;
+/** Un cambio de titularidad registrado (historial; no se edita ni se borra). */
+export type Titularidad = { creado_en: string; fecha: string; motivo: string; anterior: any; nuevo: any; actor: string | null };
 
 export interface MatrizRepo {
   modo: 'demo' | 'supabase';
@@ -31,6 +37,9 @@ export interface MatrizRepo {
   /** Elimina guardando antes una copia completa. confirmacion = N° de orden escrito por el usuario. */
   eliminarSocio(id: string, version: number, motivo: string, confirmacion: string): Promise<void>;
   eliminados(): Promise<Eliminado[]>;
+  /** Cambio de titularidad: entra otra persona; conserva locales, cuotas y pagos; reinicia firmas. Devuelve la nueva version. */
+  cambiarTitular(id: string, version: number, fecha: string, motivo: string, nuevo: NuevoTitular): Promise<number>;
+  titularidades(id: string): Promise<Titularidad[]>;
   /** Registra un pago (no se edita despues: solo se anula con motivo). */
   registrarPago(p: PagoNuevo): Promise<Pago>;
   anularPago(id: string, motivo: string): Promise<Pago>;
@@ -193,6 +202,22 @@ export class SupabaseRepo implements MatrizRepo {
       if (error.code === '40001') throw new ConflictoError();
       throw new Error(error.message);
     }
+  }
+
+  async cambiarTitular(id: string, version: number, fecha: string, motivo: string, nuevo: NuevoTitular) {
+    const { data, error } = await this.sb.rpc('matriz_cambiar_titular', { p_socio: id, p_version: version, p_fecha: fecha, p_motivo: motivo, p_nuevo: nuevo });
+    if (error) {
+      if (error.code === '40001') throw new ConflictoError();
+      throw new Error(error.message);
+    }
+    return data as number;
+  }
+
+  async titularidades(id: string): Promise<Titularidad[]> {
+    const { data, error } = await this.sb.from('socio_titularidades').select('creado_en,fecha,motivo,anterior,nuevo,actor_id')
+      .eq('socio_id', id).order('creado_en', { ascending: false });
+    if (error) throw new Error(error.message);
+    return (data || []).map((t: any) => ({ ...t, actor: t.actor_id }));
   }
 
   async eliminados(): Promise<Eliminado[]> {
@@ -374,6 +399,24 @@ export class DemoRepo implements MatrizRepo {
     this.log(id, 'socios', 'delete', { nombre: s.nombre, n_orden: s.n_orden }, null);
   }
   async eliminados() { return this.clone(this.borrados); }
+
+  private titulares: (Titularidad & { id: string })[] = [];
+  async cambiarTitular(id: string, version: number, fecha: string, motivo: string, nuevo: NuevoTitular) {
+    const s = this.socios.find(x => x.id === id);
+    if (!s) throw new Error('Socio no encontrado');
+    if (s.version !== version) throw new ConflictoError();
+    if (!fecha) throw new Error('Indica la fecha del traspaso');
+    if (motivo.trim().length < 5) throw new Error('Escribe el motivo del cambio de titularidad');
+    if (!nuevo.dni) throw new Error('El DNI del nuevo titular es obligatorio');
+    if (s.nombre === nuevo.nombre && s.dni === nuevo.dni) throw new Error('El nuevo titular es la misma persona que el actual (mismo nombre y DNI)');
+    const anterior: any = {}; for (const k of Object.keys(nuevo)) anterior[k] = (s as any)[k];
+    Object.assign(s, this.clone(nuevo)); s.version++;
+    s.firmas = firmasVacias();
+    this.titulares.unshift({ id, creado_en: new Date().toISOString(), fecha, motivo: motivo.trim(), anterior, nuevo: this.clone(nuevo), actor: 'Editor (demo)' });
+    this.log(id, 'socios', 'update', anterior, nuevo);
+    return s.version;
+  }
+  async titularidades(id: string) { return this.clone(this.titulares.filter(t => t.id === id)); }
 
   async registrarPago(p: PagoNuevo) {
     const s = this.socios.find(x => x.id === p.socio_id);

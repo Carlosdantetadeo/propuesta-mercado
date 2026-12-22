@@ -4,12 +4,12 @@
 import { supabase } from '../supabase';
 import { volverA } from '../gestion/acceso';
 import {
-  alertas, codigoOrden, cronograma, ESTADOS_CIVILES, ETAPAS, etapa, etiquetaTipo, firmasVacias, mismoGrupo, pctInicial, resumen, segundoTitular,
+  alertas, codigoOrden, cronograma, dniValido, ESTADOS_CIVILES, ETAPAS, etapa, etiquetaTipo, firmasVacias, mismoGrupo, pctInicial, resumen, segundoTitular,
   type Firmas, type Parametros, type Socio,
 } from './calculo';
 import { aCSV, fechaPago3Meses, reporte, REPORTES, type IdReporte } from './reportes';
 import { conceptos, estadoCuenta, etiquetaConcepto, MEDIOS, montoSugerido, type ConceptoPago, type Pago } from './pagos';
-import { ConflictoError, DemoRepo, SupabaseRepo, type DatosSocio, type LocalInput, type MatrizRepo, type PuestoRef } from './repo';
+import { ConflictoError, DemoRepo, SupabaseRepo, type DatosSocio, type LocalInput, type MatrizRepo, type NuevoTitular, type PuestoRef } from './repo';
 
 // ------------------------------------------------------------------ utilidades
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -209,12 +209,14 @@ function abrirFicha(s: Socio) {
   campo('cita_nota').value = s.firmas.cita_nota || '';
   campo('letras_pendientes').value = s.firmas.letras_pendientes || '';
   for (const el of Array.from(form().querySelectorAll<HTMLInputElement>('.drawer-body input, .drawer-body select, .drawer-body textarea'))) el.disabled = !editor;
-  show('f-guardar', editor); show('f-add-local', editor); show('f-eliminar', editor && !!s.id);
+  show('f-guardar', editor); show('f-add-local', editor); show('f-eliminar', editor && !!s.id); show('f-titular', editor && !!s.id);
   $('f-msg').textContent = editor ? '' : 'Solo lectura: únicamente el superadministrador puede modificar.';
   show('f-crono', false);
   renderLocales(); actualizarCalculos(); toggleConyuge(); mostrarAlertas();
   show('f-hist-sec', !!s.id);
   if (s.id) cargarHistorial(s.id);
+  show('f-tit-sec', false);
+  if (s.id) cargarTitulares(s.id);
   renderPagos(true);
   show('ficha');
 }
@@ -443,6 +445,103 @@ async function abrirEliminados() {
   } catch (e: any) { $('elims-list').innerHTML = `<li>No se pudo cargar: ${esc(e?.message)}</li>`; }
 }
 
+// ------------------------------------------------------------------ cambio de titularidad
+// Entra otra persona como titular: se conservan N° de orden, locales, cuotas y pagos; las firmas se
+// reinician y el titular anterior queda en socio_titularidades (202612220002_cambio_titularidad.sql).
+const TIT_TEXTO = ['nombre', 'dni', 'telefono', 'direccion', 'distrito', 'ciudad', 'estado_civil', 'conyuge_nombre', 'conyuge_dni',
+  'cocomprador_nombre', 'cocomprador_dni', 'fecha_nacimiento', 'dni_caducidad'] as const;
+const TIT_BOOL = ['copia_dni', 'dni_no_caduca', 'conyuge_cotitular'] as const;
+const titCampo = (k: string) => $<HTMLInputElement>('tit-' + k);
+const casadoOConviviente = (v: string) => v === 'CASADO' || v === 'CASADA' || v === 'CONVIVIENTE';
+
+function fichaSinGuardar() {
+  if (!actual?.id) return false;
+  const d = leerDatos();
+  return (Object.keys(d) as (keyof DatosSocio)[]).some(k => JSON.stringify(d[k] ?? null) !== JSON.stringify((actual as any)[k] ?? null))
+    || !mismoLocales(actual, locEdit);
+}
+function toggleTitConyuge() {
+  show('tit-conyuge', casadoOConviviente(titCampo('estado_civil').value) || !!titCampo('conyuge_nombre').value.trim());
+}
+function abrirTitularidad() {
+  if (!actual?.id || !editor) return;
+  if (fichaSinGuardar()) { $('f-msg').textContent = '⚠ Guarda o cancela los cambios de la ficha antes del cambio de titularidad.'; return; }
+  const seg = segundoTitular(actual);
+  $('tit-quien').textContent = `N° ${codigoOrden(actual)} · titular actual: ${actual.nombre}${actual.dni ? ' (DNI ' + actual.dni + ')' : ''}`
+    + (seg ? ` y ${seg.nombre}` : '') + (actual.locales.length ? ` · locales ${actual.locales.map(l => l.codigo).join(', ')}` : '');
+  for (const k of TIT_TEXTO) titCampo(k).value = '';
+  for (const k of TIT_BOOL) titCampo(k).checked = false;
+  titCampo('fecha').value = hoyLocal(); titCampo('motivo').value = ''; titCampo('detalle').value = '';
+  toggleTitConyuge(); err('tit-err', null);
+  show('tit'); titCampo('nombre').focus();
+}
+function leerNuevoTitular(): NuevoTitular {
+  const t = (k: string) => titCampo(k).value.trim() || null;
+  const up = (k: string) => t(k)?.toUpperCase().replace(/\s+/g, ' ') ?? null;
+  const doc = (k: string) => up(k)?.replace(/[^0-9A-Z]/g, '') || null;
+  const conyuge = up('conyuge_nombre');
+  return {
+    nombre: up('nombre') || '', dni: doc('dni'), copia_dni: titCampo('copia_dni').checked,
+    fecha_nacimiento: t('fecha_nacimiento'), dni_caducidad: t('dni_caducidad'), dni_no_caduca: titCampo('dni_no_caduca').checked,
+    telefono: t('telefono')?.replace(/[^\d+]/g, '') || null, direccion: up('direccion'), distrito: up('distrito'), ciudad: up('ciudad'),
+    estado_civil: t('estado_civil'), conyuge_nombre: conyuge, conyuge_dni: doc('conyuge_dni'),
+    conyuge_cotitular: titCampo('conyuge_cotitular').checked && !!conyuge,
+    cocomprador_nombre: up('cocomprador_nombre'), cocomprador_dni: doc('cocomprador_dni'),
+  };
+}
+function validarTitular(n: NuevoTitular, motivo: string): string | null {
+  if (!titCampo('fecha').value) return 'Indica la fecha del traspaso.';
+  if (!titCampo('motivo').value) return 'Elige el motivo del cambio.';
+  if (motivo.length < 5) return 'Escribe el detalle del motivo.';
+  if (n.nombre.length < 3) return 'Escribe el nombre completo del nuevo titular.';
+  if (!dniValido(n.dni)) return 'El DNI del nuevo titular debe tener 8 dígitos (o 9 a 12 caracteres si es carné de extranjería).';
+  if (actual && n.nombre === actual.nombre && n.dni === actual.dni) return 'El nuevo titular es la misma persona que el actual.';
+  if (n.conyuge_nombre && !dniValido(n.conyuge_dni)) return 'Falta el DNI válido del cónyuge.';
+  if (n.cocomprador_nombre && !dniValido(n.cocomprador_dni)) return 'Falta el DNI válido del segundo titular.';
+  if (n.conyuge_nombre && n.cocomprador_nombre) return 'Solo puede haber un segundo firmante: cónyuge o segundo titular, no ambos.';
+  return null;
+}
+async function confirmarTitularidad() {
+  if (!actual?.id) return;
+  const sel = titCampo('motivo').value, det = titCampo('detalle').value.trim();
+  const motivo = sel === 'OTRO' ? det : det ? `${sel}: ${det}` : sel;
+  const nuevo = leerNuevoTitular();
+  const problema = validarTitular(nuevo, motivo);
+  if (problema) return err('tit-err', problema);
+  const btn = $<HTMLButtonElement>('tit-ok'); btn.disabled = true;
+  try {
+    await repo.cambiarTitular(actual.id, actual.version, titCampo('fecha').value, motivo, nuevo);
+    const fresco = await repo.recargarSocio(actual.id, coefs, puestos);
+    const i = socios.findIndex(s => s.id === fresco.id); if (i >= 0) socios[i] = fresco;
+    show('tit', false); render(); abrirFicha(fresco);
+    toast(`N° ${codigoOrden(fresco)}: nuevo titular ${fresco.nombre}. Imprime y firma de nuevo el Anexo I y el contrato.`);
+  } catch (e: any) {
+    if (e instanceof ConflictoError) {
+      const fresco = await repo.recargarSocio(actual.id, coefs, puestos);
+      const i = socios.findIndex(s => s.id === fresco.id); if (i >= 0) socios[i] = fresco;
+      show('tit', false); abrirFicha(fresco); render();
+      $('f-msg').textContent = '⚠ ' + e.message;
+      return;
+    }
+    err('tit-err', e?.message || String(e));
+  } finally { btn.disabled = false; }
+}
+async function cargarTitulares(id: string) {
+  try {
+    const l = await repo.titularidades(id);
+    if (actual?.id !== id) return;
+    $('f-tit').innerHTML = l.map(t => {
+      const a = t.anterior || {}, n = t.nuevo || {};
+      const dos = (p: any) => [p.conyuge_cotitular && p.conyuge_nombre ? `${p.conyuge_nombre} (DNI ${p.conyuge_dni || '—'})` : null,
+        p.cocomprador_nombre ? `${p.cocomprador_nombre} (DNI ${p.cocomprador_dni || '—'})` : null].filter(Boolean).join(', ');
+      return `<li><time>Traspaso del ${esc(fecha(t.fecha))}</time><b>${esc(a.nombre)}</b> (DNI ${esc(a.dni || '—')})${dos(a) ? ' y ' + esc(dos(a)) : ''}
+        → <b>${esc(n.nombre)}</b> (DNI ${esc(n.dni || '—')})
+        <span class="diff">Motivo: ${esc(t.motivo)} · registrado el ${esc(new Date(t.creado_en).toLocaleString('es-PE'))}</span></li>`;
+    }).join('');
+    show('f-tit-sec', l.length > 0);
+  } catch { show('f-tit-sec', false); }
+}
+
 // ------------------------------------------------------------------ historial
 const ETIQUETAS: Record<string, string> = { socios: 'Datos del socio', socio_locales: 'Locales', socio_firmas: 'Proceso de firma' };
 const IGNORAR = new Set(['version', 'actualizado_en', 'creado_en', 'id', 'socio_id']);
@@ -652,6 +751,7 @@ function descargarReporte(id: IdReporte) {
 // ================================================================== eventos
 $<HTMLSelectElement>('etapa').innerHTML += ETAPAS.map(e => `<option value="${e.id}">${esc(e.label)}</option>`).join('');
 campo('estado_civil').innerHTML += ESTADOS_CIVILES.map(e => `<option>${e}</option>`).join('');
+titCampo('estado_civil').innerHTML += ESTADOS_CIVILES.map(e => `<option>${e}</option>`).join('');
 
 $('login-form').addEventListener('submit', async e => {
   e.preventDefault(); err('login-err', null);
@@ -709,7 +809,7 @@ $('rep-lista').addEventListener('click', e => {
 form().addEventListener('submit', e => { e.preventDefault(); guardar(); });
 form().querySelectorAll('[data-cerrar]').forEach(b => b.addEventListener('click', cerrarFicha));
 $('ficha').addEventListener('click', e => { if (e.target === $('ficha')) cerrarFicha(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('reportes').hidden) show('reportes', false); else if (!$('elim').hidden) show('elim', false); else if (!$('elims').hidden) show('elims', false); else if (!$('params').hidden) show('params', false); else if (!$('ficha').hidden) cerrarFicha(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('reportes').hidden) show('reportes', false); else if (!$('elim').hidden) show('elim', false); else if (!$('tit').hidden) show('tit', false); else if (!$('elims').hidden) show('elims', false); else if (!$('params').hidden) show('params', false); else if (!$('ficha').hidden) cerrarFicha(); } });
 form().addEventListener('input', e => {
   const t = e.target as HTMLInputElement;
   if (['estado_civil', 'tipo_socio', 'forma_pago', 'cocomprador_nombre'].includes(t.name)) toggleConyuge();
@@ -747,6 +847,11 @@ $('f-ver-crono').addEventListener('click', () => {
 
 $('btn-params').addEventListener('click', abrirParametros);
 $('f-eliminar').addEventListener('click', abrirEliminar);
+$('f-titular').addEventListener('click', abrirTitularidad);
+$('tit-form').addEventListener('submit', e => { e.preventDefault(); confirmarTitularidad(); });
+$('tit-cancel').addEventListener('click', () => show('tit', false));
+$('tit-form').addEventListener('input', () => { err('tit-err', null); toggleTitConyuge(); });
+$('tit-form').addEventListener('change', toggleTitConyuge);
 $('elim-form').addEventListener('submit', e => { e.preventDefault(); confirmarEliminar(); });
 $('elim-cancel').addEventListener('click', () => show('elim', false));
 $('elim-form').addEventListener('input', () => err('elim-err', null));
