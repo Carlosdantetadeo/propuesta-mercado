@@ -384,6 +384,13 @@ label.cargando::after{content:" subiendo…"}
 .hint-calc{margin:0;align-self:end;font-size:12px;color:var(--muted);line-height:1.4}
 .elim-aviso{font-size:13px;line-height:1.5;margin:0 0 12px;padding:10px 12px;border-radius:9px;background:var(--redbg);color:var(--red-ink)}
 .drawer-foot #f-eliminar{margin-right:auto}
+/* cambio de titularidad */
+.tit-aviso{font-size:13px;line-height:1.5;margin:0 0 14px;padding:10px 12px;border-radius:9px;background:#fff7ed;color:#7c2d12}
+.tit-aviso ul{margin:4px 0 0;padding-left:18px}
+.tit-sec{margin:6px 0 8px;font-size:13px;font-weight:700;color:var(--ink)}
+#tit-form .grid label{margin:0}
+#tit-form .grid input{margin-top:0}
+#tit-form .grid input[type=checkbox]{display:inline;width:auto}
 
 /* reportes */
 .rep-lista{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:8px}
