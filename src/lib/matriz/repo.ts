@@ -6,7 +6,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { codigoOrden, firmasVacias, mismoGrupo, type Firmas, type Local, type Parametros, type Socio } from './calculo';
 import type { Pago, PagoNuevo } from './pagos';
 
-export type PuestoRef = { codigo: string; area: number | null; estado: string; rubro: string | null };
+/** precio = precio de lista del puesto (catalogo, tabla puestos); el pactado con el socio va en socio_locales. */
+export type PuestoRef = { codigo: string; area: number | null; precio: number | null; estado: string; rubro: string | null };
 export type Cambio = { creada_en: string; tabla: string; accion: string; actor: string | null; antes: any; despues: any };
 export type Carga = {
   socios: Socio[]; params: Parametros; coefs: Map<number, number>; puestos: PuestoRef[];
@@ -112,7 +113,7 @@ export class SupabaseRepo implements MatrizRepo {
     const sectores = new Map((secs.data || []).map((s: any) => [s.id, s.nombre]));
     const [socios, puestos, pagos] = await Promise.all([
       this.todas<any>((a, b) => this.sb.from('matriz_socios').select('*').order('n_orden').range(a, b)),
-      this.todas<any>((a, b) => this.sb.from('puestos').select('codigo,area,estado,sector_id').order('codigo').range(a, b)),
+      this.todas<any>((a, b) => this.sb.from('puestos').select('codigo,area,precio,estado,sector_id').order('codigo').range(a, b)),
       this.todas<any>((a, b) => this.sb.from('socio_pagos').select(COLS_PAGO).order('fecha').order('creado_en').order('id').range(a, b)),
     ]);
     const porSocio = new Map<string, Pago[]>();
@@ -121,7 +122,7 @@ export class SupabaseRepo implements MatrizRepo {
       socios: socios.map(r => ({ ...socioDesdeVista(r), pagos: porSocio.get(r.id) ?? [] })),
       params: numParams(params.data),
       coefs: new Map((coefs.data || []).map((c: any) => [Number(c.area), Number(c.coeficiente)])),
-      puestos: puestos.map(p => ({ codigo: p.codigo, area: nn(p.area), estado: p.estado, rubro: sectores.get(p.sector_id) ?? null })),
+      puestos: puestos.map(p => ({ codigo: p.codigo, area: nn(p.area), precio: nn(p.precio), estado: p.estado, rubro: sectores.get(p.sector_id) ?? null })),
       editor: perfil.data?.acceso_gestion === 'superadmin',
       nombre: perfil.data?.nombre || 'Administrador',
     };
@@ -248,8 +249,8 @@ export class DemoRepo implements MatrizRepo {
   };
   private coefs = new Map<number, number>([[9, 0.00098], [10, 0.001]]);
   private puestos: PuestoRef[] = [
-    ...Array.from({ length: 300 }, (_, i) => ({ codigo: `A-${i + 1}`, area: 9, estado: 'vendido', rubro: RUBROS[i % 5] })),
-    ...Array.from({ length: 40 }, (_, i) => ({ codigo: `C-${1001 + i}`, area: i % 3 ? 9 : 10, estado: 'vendido', rubro: 'PATIO DE COMIDAS' })),
+    ...Array.from({ length: 300 }, (_, i) => ({ codigo: `A-${i + 1}`, area: 9, precio: i % 4 ? 66000 : 71000, estado: 'vendido', rubro: RUBROS[i % 5] })),
+    ...Array.from({ length: 40 }, (_, i) => ({ codigo: `C-${1001 + i}`, area: i % 3 ? 9 : 10, precio: i % 3 ? 71000 : 77000, estado: 'vendido', rubro: 'PATIO DE COMIDAS' })),
   ];
 
   constructor() {
