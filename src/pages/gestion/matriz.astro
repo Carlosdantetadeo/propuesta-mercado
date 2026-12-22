@@ -150,9 +150,9 @@ import '../../styles/admin.css';
         </section>
 
         <section class="sec">
-          <h3>Locales <span class="hint">· área y coeficiente salen del puesto en la app (reglamento)</span></h3>
+          <h3>Locales <span class="hint">· área, coeficiente y precio de lista salen del puesto en la app; el precio pactado es el del contrato</span></h3>
           <table class="loc-table">
-            <thead><tr><th>Puesto</th><th>Rubro</th><th class="num">m²</th><th class="num">Coef.</th><th>Ubicación</th><th class="num">Precio IGV inc. ($)</th><th></th></tr></thead>
+            <thead><tr><th>Puesto</th><th>Rubro</th><th class="num">m²</th><th class="num">Coef.</th><th class="num" title="Precio de catálogo del puesto (panel de Puestos)">Lista ($)</th><th>Ubicación</th><th class="num" title="Precio acordado con este socio: es el que va al contrato">Precio pactado IGV inc. ($)</th><th></th></tr></thead>
             <tbody id="f-locales"></tbody>
           </table>
           <datalist id="dl-puestos"></datalist>

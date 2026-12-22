@@ -202,6 +202,10 @@ tbody tr.clic{cursor:pointer}
 .loc-table td input:disabled{background:#f6f8f4}
 .loc-table td.code input{font-weight:700;text-transform:uppercase;width:96px}
 .loc-table td.ro{color:var(--muted);font-variant-numeric:tabular-nums}
+.lista-nota{font-size:11px;margin-top:3px;min-height:0;white-space:nowrap}
+.lista-ok{color:var(--green-ink)}
+.lista-dif{color:#b45309;font-weight:600}
+.lista-usar{font:inherit;font-size:11px;border:0;background:none;color:var(--brand);text-decoration:underline;cursor:pointer;padding:0}
 .loc-table td.warn{color:var(--red-ink);font-size:11.5px;white-space:normal}
 .x{border:0;background:transparent;color:var(--faint);font-size:18px;cursor:pointer;padding:2px 6px;border-radius:6px}
 .x:hover{background:var(--redbg);color:var(--red-ink)}

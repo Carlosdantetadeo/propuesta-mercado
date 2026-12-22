@@ -239,6 +239,15 @@ function duenoDe(codigo: string) {
   return socios.find(o => o.id !== actual?.id && o.locales.some(l => l.codigo === codigo));
 }
 
+/** Compara el precio pactado con el de lista del puesto. */
+function difLista(l: LocalInput, p: PuestoRef | undefined) {
+  if (p?.precio == null || !(Number(l.precio) > 0)) return '';
+  const d = Number(l.precio) - p.precio;
+  if (Math.abs(d) < 0.005) return '<span class="lista-ok">= lista</span>';
+  return `<span class="lista-dif">${d > 0 ? '+' : '−'}${usd0(Math.abs(d))} vs lista</span>`
+    + (editor ? ` <button type="button" class="lista-usar" data-lista="${locEdit.indexOf(l)}">usar lista</button>` : '');
+}
+
 function renderLocales() {
   $('f-locales').innerHTML = locEdit.map((l, i) => {
     const cod = l.codigo.trim().toUpperCase(), p = puestos.get(cod), dueno = cod ? duenoDe(cod) : undefined;
@@ -246,12 +255,12 @@ function renderLocales() {
     const aviso = !cod ? '' : !p ? 'No existe en el inventario' : dueno ? `Ya es del N° ${codigoOrden(dueno)}` : p.area == null ? 'Puesto sin área (m²) en el inventario' : coef == null ? `Sin coeficiente para ${p.area} m²` : '';
     return `<tr data-i="${i}">
       <td class="code"><input list="dl-puestos" data-k="codigo" value="${esc(l.codigo)}" placeholder="A-000" ${editor ? '' : 'disabled'} /></td>
-      ${aviso ? `<td class="warn" colspan="3">⚠ ${esc(aviso)}</td>` : `<td class="ro">${esc(p?.rubro || '—')}</td><td class="ro num">${p?.area ?? '—'}</td><td class="ro num">${pct(coef)}</td>`}
+      ${aviso ? `<td class="warn" colspan="4">⚠ ${esc(aviso)}</td>` : `<td class="ro">${esc(p?.rubro || '—')}</td><td class="ro num">${p?.area ?? '—'}</td><td class="ro num">${pct(coef)}</td><td class="ro num">${p?.precio != null ? usd0(p.precio) : '—'}</td>`}
       <td><select data-k="ubicacion" ${editor ? '' : 'disabled'}>${['', 'ESQUINA', 'CENTRO'].map(u => `<option ${u === (l.ubicacion || '') ? 'selected' : ''} value="${u}">${u || '—'}</option>`).join('')}</select></td>
-      <td><input type="number" min="0" step="0.01" data-k="precio" value="${l.precio || ''}" ${editor ? '' : 'disabled'} /></td>
+      <td><input type="number" min="0" step="0.01" data-k="precio" value="${l.precio || ''}" ${editor ? '' : 'disabled'} /><div class="lista-nota">${difLista(l, p)}</div></td>
       <td>${editor ? `<button type="button" class="x" data-quitar="${i}" title="Quitar local">×</button>` : ''}</td>
     </tr>`;
-  }).join('') || `<tr><td colspan="7" style="color:var(--faint);padding:12px 8px">Sin locales asignados.</td></tr>`;
+  }).join('') || `<tr><td colspan="8" style="color:var(--faint);padding:12px 8px">Sin locales asignados.</td></tr>`;
   $<HTMLButtonElement>('f-add-local').disabled = locEdit.length >= 6;
 }
 
@@ -820,16 +829,31 @@ $('f-locales').addEventListener('input', e => {
   const t = e.target as HTMLInputElement, i = Number(t.closest('tr')?.getAttribute('data-i')), k = t.dataset.k as keyof LocalInput;
   if (!locEdit[i] || !k) return;
   (locEdit[i] as any)[k] = k === 'precio' ? Number(t.value) || 0 : t.value;
+  if (k === 'precio') {
+    const nota = t.closest('td')?.querySelector('.lista-nota');
+    if (nota) nota.innerHTML = difLista(locEdit[i], puestos.get(locEdit[i].codigo.trim().toUpperCase()));
+  }
 });
 $('f-locales').addEventListener('change', e => {
   const t = e.target as HTMLInputElement;
   if (t.dataset.k === 'codigo') {
     const i = Number(t.closest('tr')?.getAttribute('data-i'));
+    const antes = puestos.get(locEdit[i].codigo.trim().toUpperCase());
     locEdit[i].codigo = t.value.trim().toUpperCase().replace(/^([A-Z]+)\s*-?\s*(\d+)$/, '$1-$2');
+    // precio pactado vacio (o igual a la lista del puesto anterior): se llena con la lista del nuevo puesto
+    const nuevo = puestos.get(locEdit[i].codigo);
+    if (nuevo?.precio != null && (!(Number(locEdit[i].precio) > 0) || (antes?.precio != null && Number(locEdit[i].precio) === antes.precio)))
+      locEdit[i].precio = nuevo.precio;
     renderLocales(); actualizarCalculos(); mostrarAlertas();
   }
 });
 $('f-locales').addEventListener('click', e => {
+  const li = (e.target as HTMLElement).getAttribute('data-lista');
+  if (li != null) {
+    const l = locEdit[Number(li)], p = l && puestos.get(l.codigo.trim().toUpperCase());
+    if (p?.precio != null) { l.precio = p.precio; renderLocales(); actualizarCalculos(); mostrarAlertas(); }
+    return;
+  }
   const i = (e.target as HTMLElement).getAttribute('data-quitar');
   if (i == null) return;
   locEdit.splice(Number(i), 1); renderLocales(); actualizarCalculos(); mostrarAlertas();
