@@ -28,12 +28,13 @@ async function iniciar() {
 async function entrar() {
   const sb = supabase!;
   const uid = (await sb.auth.getUser()).data.user?.id;
-  const { data: perfil, error } = await sb.from('perfiles').select('nombre,subir_tablas,ver_indicadores').eq('id', uid!).maybeSingle();
+  const { data: perfil, error } = await sb.from('perfiles').select('nombre,rol,subir_tablas,ver_indicadores').eq('id', uid!).maybeSingle();
   if (error && /subir_tablas/.test(error.message)) return negar('Falta aplicar en Supabase la migración 202612230003_subir_tabla_mercado.sql.');
   if (!perfil?.subir_tablas) return negar('Tu cuenta no tiene permiso para subir tablas de mercado.');
   show('login', false); show('dash');
   $('who').textContent = perfil.nombre || 'Tablas';
   show('link-ind', !!perfil.ver_indicadores);
+  show('link-puestos', perfil.rol === 'admin');
   const r = await sb.rpc('tabla_mercado_base');
   if (r.error) { const e = $('load-err'); e.textContent = 'No se pudo leer la última tabla guardada: ' + r.error.message; e.hidden = false; }
   else {
