@@ -1,0 +1,114 @@
+---
+// Tablero de indicadores: ocupabilidad del mercado (con su evolucion diaria), ventas,
+// firmas y cobranza. NO es parte de Gestion: solo cuentas con perfiles.ver_indicadores
+// (202612230001). Recibe los datos sin informacion personal (rpc indicadores_datos).
+import '../../styles/admin.css';
+import '../../styles/indicadores.css';
+---
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#EE7326" />
+  <meta name="robots" content="noindex" />
+  <link rel="icon" type="image/png" href="/brand/favicon-32.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Oswald:wght@600&display=swap" rel="stylesheet" />
+  <title>Indicadores · PROMASA</title>
+</head>
+<body>
+  <div id="login" class="login" hidden>
+    <form id="login-form" class="card">
+      <div class="brand" style="margin-bottom:14px">PROMASA <small>Indicadores</small></div>
+      <h1>Tablero de indicadores</h1>
+      <p>Ocupabilidad del mercado, ventas, firmas y cobranza.</p>
+      <p id="login-err" class="err" hidden></p>
+      <label>Correo<input id="email" type="email" autocomplete="username" required /></label>
+      <label>Contraseña<input id="password" type="password" autocomplete="current-password" required /></label>
+      <button class="btn primary" type="submit" style="width:100%;margin-top:4px">Entrar</button>
+    </form>
+  </div>
+
+  <div id="dash" class="wrap" hidden>
+    <header class="top">
+      <div class="brand">PROMASA <small>Tablero de indicadores</small></div>
+      <nav class="nav"><a href="/admin/indicadores" class="on">Indicadores</a><a href="/plano">Ver plano ↗</a></nav>
+      <div class="account">
+        <span id="who" class="badge-admin">—</span>
+        <button data-logout class="btn sm">Salir</button>
+      </div>
+    </header>
+
+    <p id="demo-banner" class="demo-banner" hidden><b>MODO DEMOSTRACIÓN.</b> Socios y puestos ficticios; el historial de ocupabilidad es el del informe de diciembre.</p>
+    <p id="load-err" class="err" hidden></p>
+
+    <!-- OCUPABILIDAD -->
+    <section class="ind-bloque">
+      <div class="ind-cab">
+        <div>
+          <h2>Ocupabilidad del mercado</h2>
+          <p id="oc-titular" class="ind-titular"></p>
+        </div>
+        <div class="seg" id="rango">
+          <button data-r="mes" class="on">Este mes</button><button data-r="30">Últimos 30 días</button><button data-r="todo">Todo</button>
+        </div>
+      </div>
+      <div class="stats" id="oc-stats"></div>
+
+      <div class="ind-card">
+        <div class="ind-card-cab">
+          <h3>Evolución de los puestos por estado</h3>
+          <div class="ind-acciones">
+            <button class="btn sm" id="btn-tabla" aria-pressed="false">Ver tabla</button>
+            <button class="btn sm" id="btn-csv">Descargar CSV</button>
+          </div>
+        </div>
+        <div class="leyenda" id="oc-leyenda"></div>
+        <div class="grafico" id="oc-grafico" role="img" aria-label="Gráfico de la evolución de los puestos por estado"></div>
+        <div class="tablewrap ind-tabla" id="oc-tabla" hidden></div>
+        <p class="ind-nota">Ocupado = puesto vendido · Disponible = libre para vender · Separado = reservado por un asesor · Bloqueado = marcado como bloqueado. El % ocupado es sobre el total de puestos. El historial se guarda solo cada día que cambia el estado de algún puesto.</p>
+      </div>
+
+      <div class="ind-card">
+        <div class="ind-card-cab"><h3>Ocupabilidad por rubro</h3><span class="faint" id="rubro-nota"></span></div>
+        <div class="leyenda" id="rubro-leyenda"></div>
+        <div id="oc-rubros" class="rubros"></div>
+      </div>
+    </section>
+
+    <!-- VENTAS -->
+    <section class="ind-bloque">
+      <div class="ind-cab"><h2>Socios y ventas</h2></div>
+      <div class="stats" id="ve-stats"></div>
+    </section>
+
+    <!-- FIRMAS -->
+    <section class="ind-bloque">
+      <div class="ind-cab"><div><h2>Firmas de contrato</h2><p id="fi-titular" class="ind-titular"></p></div></div>
+      <div class="stats" id="fi-stats"></div>
+      <div class="ind-card"><h3>Socios y compradores por etapa</h3><div id="fi-etapas" class="embudo"></div></div>
+    </section>
+
+    <!-- COBRANZA -->
+    <section class="ind-bloque">
+      <div class="ind-cab"><div><h2>Cobranza</h2><p id="co-titular" class="ind-titular"></p></div></div>
+      <div class="avance"><div class="ratio"><i id="co-barra"></i></div><span class="ratio-pct" id="co-pct"></span></div>
+      <div class="stats" id="co-stats"></div>
+      <div class="ind-card">
+        <h3>Pagos registrados por mes <span class="faint">(últimos 6 meses)</span></h3>
+        <div class="grafico barras" id="co-meses" role="img" aria-label="Gráfico de pagos registrados por mes"></div>
+      </div>
+    </section>
+
+    <p class="ind-pie" id="pie"></p>
+  </div>
+
+  <div id="tip" class="tip" hidden></div>
+
+  <script>
+    import '../../lib/indicadores/app';
+  </script>
+</body>
+</html>

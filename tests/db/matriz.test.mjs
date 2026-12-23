@@ -57,6 +57,7 @@ before(async () => {
   await db.exec(await readFile('supabase/migrations/202612220001_dos_superadmins.sql', 'utf8'));
   await db.exec(await readFile('supabase/migrations/202612220002_cambio_titularidad.sql', 'utf8'));
   await db.exec(await readFile('supabase/migrations/202612220003_nombres_historial.sql', 'utf8'));
+  await db.exec(await readFile('supabase/migrations/202612230001_indicadores_ocupacion.sql', 'utf8'));
   U.lector = '40000000-0000-4000-8000-000000000004';
   for (const [k, uid] of Object.entries(U)) {
     await db.query('insert into auth.users values($1)', [uid]);
@@ -433,4 +434,50 @@ test('historial: el superadmin con 2FA ve el nombre de quien hizo cada cambio', 
   // cada cambio guarda quien lo hizo
   const a = (await db.query("select actor_id from matriz_auditoria where tabla = 'socios' and actor_id is not null limit 1")).rows[0];
   assert.ok(a?.actor_id);
+});
+
+test('ocupabilidad: la foto del dia se actualiza sola al cambiar un puesto; solo la cuenta habilitada la lee', async () => {
+  const hoy = async () => (await db.query(`select total,vendidos,disponibles,separados,bloqueados,origen from ocupacion_diaria
+    where fecha = (now() at time zone 'America/Lima')::date`)).rows[0];
+  // historial del informe de diciembre cargado por la migracion
+  const h = (await db.query("select count(*)::int n from ocupacion_diaria where origen='historico'")).rows[0].n;
+  assert.ok(h >= 11);
+  const antes = await hoy();
+  assert.equal(antes.origen, 'automatico');
+  const total = antes.total;
+  const { rows: [p] } = await db.query("select id from puestos where estado='disponible' order by codigo limit 1");
+  await db.query("update puestos set estado='vendido' where id=$1", [p.id]);
+  const desp = await hoy();
+  assert.equal(desp.total, total);
+  assert.equal(desp.vendidos, antes.vendidos + 1);
+  assert.equal(desp.disponibles, antes.disponibles - 1);
+  await db.query("insert into puestos(codigo,area,estado) values ('Z-999',9,'disponible')");
+  assert.equal((await hoy()).total, total + 1);
+  await db.query("delete from puestos where codigo='Z-999'");
+  await db.query("update puestos set estado='disponible' where id=$1", [p.id]);
+  assert.deepEqual(await hoy(), antes);
+  // lectura: SOLO cuentas con ver_indicadores (ni el superadmin de la matriz ni los comerciales)
+  assert.equal((await as('editor', 'select * from ocupacion_diaria')).rows.length, 0);
+  assert.equal((await as('asesor', 'select * from ocupacion_diaria', [], false)).rows.length, 0);
+  await db.query('update perfiles set ver_indicadores=true where id=$1', [U.lector]);
+  assert.ok((await as('lector', 'select * from ocupacion_diaria', [], false)).rows.length > 0);
+  // nadie escribe a mano ni llama la foto directamente
+  await rejects(as('editor', "insert into ocupacion_diaria(fecha,total,vendidos,disponibles,separados,bloqueados) values ('2020-01-01',1,1,0,0,0)"), /permission denied/);
+  await rejects(as('editor', 'select public.ocupacion_foto()'), /permission denied/);
+});
+
+test('indicadores: datos solo para la cuenta habilitada y sin datos personales', async () => {
+  await db.query('update perfiles set ver_indicadores=true where id=$1', [U.lector]);
+  await rejects(as('editor', 'select indicadores_datos()'), /no tiene acceso/);
+  await rejects(as('asesor', 'select indicadores_datos()', [], false), /no tiene acceso/);
+  const d = (await as('lector', 'select indicadores_datos() d', [], false)).rows[0].d;
+  assert.ok(d.puestos.length > 0 && d.socios.length >= 1);
+  assert.equal(Number(d.params.tea), 0.17);
+  const texto = JSON.stringify(d);
+  for (const dato of ['SOCIO DE PRUEBA', '40000001', '40000002']) assert.ok(!texto.includes(dato), `se filtro ${dato}`);
+  const s1 = d.socios.find(x => x.n_orden === 135);
+  assert.equal(s1.dni, '00000000');            // existe y es valido, pero no se ve el real
+  assert.equal(s1.locales.length, 3);
+  // el lector habilitado no lee la matriz directamente
+  assert.equal((await as('lector', 'select * from socios', [], false)).rows.length, 0);
 });
