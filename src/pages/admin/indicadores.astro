@@ -34,7 +34,7 @@ import '../../styles/indicadores.css';
   <div id="dash" class="wrap" hidden>
     <header class="top">
       <div class="brand">PROMASA <small>Tablero de indicadores</small></div>
-      <nav class="nav"><a href="/admin/indicadores" class="on">Indicadores</a><a href="/admin/tablas" id="link-tablas" hidden>Tablas de mercado</a><a href="/plano">Ver plano ↗</a></nav>
+      <nav class="nav"><a href="/admin/puestos" id="link-puestos" hidden>Puestos</a><a href="/admin/indicadores" id="link-ind" class="on">Indicadores</a><a href="/admin/tablas" id="link-tablas" hidden>Tablas de mercado</a><a href="/plano">Plano</a></nav>
       <div class="account">
         <span id="who" class="badge-admin">—</span>
         <button data-logout class="btn sm">Salir</button>
@@ -80,7 +80,7 @@ import '../../styles/indicadores.css';
 
       <div class="ind-card">
         <div class="ind-card-cab"><h3>Cambios registrados en las tablas de Johana</h3><span class="faint" id="cambios-nota"></span></div>
-        <div class="tablewrap ind-tabla" id="oc-cambios"></div>
+        <div id="oc-cambios" class="cambios-lista"></div>
         <p class="fuente"><b>Fuente:</b> comparación de cada tabla de mercado de Johana con la anterior. Una corrección de nombre (nombre completado o mal escrito) no se cuenta como cambio de titular.</p>
       </div>
 
@@ -94,9 +94,8 @@ import '../../styles/indicadores.css';
 
     <!-- CONCILIACION -->
     <section class="ind-bloque">
-      <div class="ind-cab"><div><h2>Conciliación de datos</h2><p class="ind-titular">Puestos en los que las fuentes no dicen lo mismo. Lo ideal es que todo esté en cero.</p></div></div>
-      <div class="stats" id="cc-stats"></div>
-      <div class="ind-card" id="cc-detalle"></div>
+      <div class="ind-cab"><div><h2>Conciliación de datos</h2><p class="ind-titular">Revisa si el plano, las tablas de Johana y la matriz dicen lo mismo. Verde: coinciden. Ámbar: hay algo por revisar.</p></div></div>
+      <div class="ind-card cc-lista" id="cc-detalle"></div>
     </section>
 
     <!-- VENTAS -->

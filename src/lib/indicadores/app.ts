@@ -74,10 +74,11 @@ async function iniciar() {
 async function entrar() {
   const sb = supabase!;
   const uid = (await sb.auth.getUser()).data.user?.id;
-  const { data: perfil } = await sb.from('perfiles').select('nombre,ver_indicadores').eq('id', uid!).maybeSingle();
+  const { data: perfil } = await sb.from('perfiles').select('nombre,rol,ver_indicadores').eq('id', uid!).maybeSingle();
   if (!perfil?.ver_indicadores) return negar('Tu cuenta no tiene acceso al tablero de indicadores.');
   show('login', false); show('dash');
   // enlace a Tablas de mercado (202612230003); consulta aparte: si la migracion falta, no afecta
+  show('link-puestos', perfil.rol === 'admin');
   sb.from('perfiles').select('subir_tablas').eq('id', uid!).maybeSingle().then(({ data: t }) => show('link-tablas', !!(t as any)?.subir_tablas));
   try {
     const [d, h] = await Promise.all([
@@ -186,16 +187,27 @@ function pintarOcupacion() {
   $('btn-tabla').setAttribute('aria-pressed', String(verTabla));
 }
 
+// Color de cada tipo de cambio (mismos colores del grafico: vendido azul, liberado naranja, bloqueado verde).
+const COLOR_CAMBIO: Partial<Record<string, string>> = { vendido: '#2563eb', liberado: '#ea7a1f', bloqueado: '#0f9f7a', desbloqueado: '#0f9f7a', separado: '#d4a017' };
+const FRASE_CAMBIO: Record<string, [string, string]> = {
+  vendido: ['puesto vendido', 'puestos vendidos'], liberado: ['puesto liberado', 'puestos liberados'],
+  cambio_titular: ['cambio de titular', 'cambios de titular'], bloqueado: ['puesto bloqueado', 'puestos bloqueados'],
+  desbloqueado: ['puesto desbloqueado', 'puestos desbloqueados'], separado: ['puesto separado', 'puestos separados'],
+  eliminado: ['puesto eliminado', 'puestos eliminados'], restaurado: ['puesto restaurado', 'puestos restaurados'],
+};
+
+/** Un renglon por tabla: que cambio respecto de la anterior, en palabras, y los puestos al desplegar. */
 function pintarCambios() {
   const filas = cambiosPorFecha(cambios, desdeRango());
-  const tipos = TIPOS_CAMBIO.filter(t => filas.some(f => f.por_tipo[t.id]?.length));
   $('cambios-nota').textContent = rango === 'todo' ? 'todas las tablas' : rango === 'mes' ? 'este mes' : 'últimos 30 días';
-  $('oc-cambios').innerHTML = !filas.length
-    ? `<div class="empty">${tablas.length ? 'Sin cambios en este periodo.' : 'Todavía no se cargaron las tablas de Johana.'}</div>`
-    : `<table><thead><tr><th>Tabla del</th>${tipos.map(t => `<th class="num">${t.label}</th>`).join('')}<th>Puestos</th></tr></thead><tbody>` +
-      filas.map(f => `<tr><td>${fCorta(f.fecha)}</td>${tipos.map(t => `<td class="num">${f.por_tipo[t.id]?.length ? num(f.por_tipo[t.id]!.length) : '<span class="faint">—</span>'}</td>`).join('')}
-        <td class="cods">${tipos.filter(t => f.por_tipo[t.id]?.length).map(t => `<b>${t.label}:</b> ${esc(f.por_tipo[t.id]!.join(', '))}`).join(' · ')}</td></tr>`).join('') +
-      '</tbody></table>';
+  if (!filas.length) { $('oc-cambios').innerHTML = `<div class="empty">${tablas.length ? 'Sin cambios en este periodo.' : 'Todavía no se cargaron las tablas de Johana.'}</div>`; return; }
+  $('oc-cambios').innerHTML = filas.map(f => {
+    const tipos = TIPOS_CAMBIO.filter(t => f.por_tipo[t.id]?.length);
+    const chips = tipos.map(t => { const k = f.por_tipo[t.id]!.length; return `<span class="chip-cambio"><i style="background:${COLOR_CAMBIO[t.id] ?? '#8a948f'}"></i><b>${num(k)}</b> ${FRASE_CAMBIO[t.id][k === 1 ? 0 : 1]}</span>`; }).join('');
+    const det = tipos.map(t => `<div class="cd-tipo"><span>${t.label}</span>${codigos(f.por_tipo[t.id]!)}</div>`).join('');
+    return `<div class="cambio-dia"><div class="cd-fecha">Tabla del <b>${fCorta(f.fecha)}</b></div><div class="cd-chips">${chips}</div>
+      <details><summary>Ver puestos</summary>${det}</details></div>`;
+  }).join('');
 }
 
 /** Grafico de lineas en SVG: eje de tiempo real, etiquetas al final de cada linea y tooltip con cruz. */
@@ -272,18 +284,24 @@ function pintarRubros() {
 // ------------------------------------------------------------------ conciliacion
 const ESTADO_TXT: Record<string, string> = { vendido: 'vendido', disponible: 'disponible', separado: 'separado', bloqueado: 'bloqueado', eliminado: 'eliminado' };
 const codigos = (l: string[]) => `<div class="codigos">${l.map(c => `<span>${esc(c)}</span>`).join('')}</div>`;
-const grupo = (titulo: string, explica: string, n: number, cuerpo: string) => `<div class="cc-grupo"><h4>${titulo}: ${n ? num(n) : '<span class="ok-cero">0 ✓</span>'}</h4><p>${explica}</p>${n ? `<details><summary>Ver puestos</summary>${cuerpo}</details>` : ''}</div>`;
+
+/** Cada revision: que se compara, el resultado (verde si coincide) y que hacer, con los puestos al desplegar. */
+function revision(titulo: string, explica: string, resultado: string, ok: boolean, accion: string, cuerpo = '') {
+  return `<div class="cc-fila ${ok ? 'ok' : 'revisar'}">
+    <div class="cc-que"><h4>${titulo}</h4><p>${explica}</p></div>
+    <div class="cc-res"><span class="cc-pill">${ok ? '✓ Coincide' : 'Revisar'}</span>${resultado}</div>
+    <div class="cc-accion">${ok ? '<span class="faint">Nada que hacer.</span>' : accion}</div>
+    ${cuerpo && !ok ? `<details class="cc-det"><summary>Ver puestos</summary>${cuerpo}</details>` : ''}
+  </div>`;
+}
 
 function pintarConciliacion() {
   const ultima = tablas.length ? tablas[tablas.length - 1].fecha : null;
   const tp = ultima ? conciliarTablaPlano(tablaPuestos, carga.puestos) : null;
   const pm = conciliarPlanoMatriz(carga.puestos, carga.socios);
-  const alerta = (n: number) => (n ? 'alerta' : '');
-  $('cc-stats').innerHTML =
-    stat(tp ? num(tp.diferencias.length) : '—', 'Tabla de Johana vs plano', tp ? `puestos con estado distinto (tabla del ${fCorta(ultima!)})` : 'falta cargar las tablas', alerta(tp?.diferencias.length ?? 0)) +
-    stat(num(pm.asignados_no_vendidos.length), 'En la matriz, no vendidos en el plano', `de ${num(pm.locales_matriz)} locales asignados`, alerta(pm.asignados_no_vendidos.length)) +
-    stat(num(pm.vendidos_sin_asignar.length), 'Vendidos en el plano sin ficha en la matriz', `de ${num(contar(carga.puestos).vendidos)} vendidos`, alerta(pm.vendidos_sin_asignar.length)) +
-    stat(num(pm.asignados_dos_veces.length), 'Puestos en dos fichas de la matriz', 'el mismo puesto asignado a dos personas', alerta(pm.asignados_dos_veces.length));
+  const vendidos = contar(carga.puestos).vendidos;
+  const conFicha = Math.max(0, vendidos - pm.vendidos_sin_asignar.length);
+  const pctFicha = vendidos ? Math.round((conFicha / vendidos) * 100) : 100;
 
   const porPar = new Map<string, string[]>();
   for (const d of tp?.diferencias ?? []) {
@@ -291,19 +309,25 @@ function pintarConciliacion() {
     porPar.set(k, [...(porPar.get(k) ?? []), d.codigo]);
   }
   $('cc-detalle').innerHTML =
-    grupo('Tabla de Johana vs plano (app)',
-      tp ? `Compara puesto por puesto la última tabla de Johana (${fCorta(ultima!)}) con el estado actual del plano. Si la tabla es más nueva, falta actualizar el plano; si el plano es más nuevo, falta la tabla de hoy.` : 'Se verá cuando se carguen las tablas de Johana en Supabase.',
-      tp?.diferencias.length ?? 0,
-      [...porPar].map(([k, l]) => `<p style="margin-top:8px"><b>${esc(k)}</b> (${l.length})</p>${codigos(l)}`).join('')) +
-    grupo('En la matriz, pero no figuran vendidos en el plano',
-      'Locales asignados a un socio o comprador en la matriz cuyo puesto en el plano está disponible, bloqueado o separado.',
-      pm.asignados_no_vendidos.length,
+    (tp ? revision(`Tabla de Johana (${fCorta(ultima!)}) y plano`,
+      'Estado de cada puesto en la última tabla de Johana comparado con el plano de la app.',
+      `<b>${num(tp.diferencias.length)}</b> ${tp.diferencias.length === 1 ? 'puesto distinto' : 'puestos distintos'}`, !tp.diferencias.length,
+      'Si la tabla es más nueva, actualizar el plano. Si el plano es más nuevo, subir la tabla del día.',
+      [...porPar].map(([k, l]) => `<div class="cd-tipo"><span>${esc(k)}</span>${codigos(l)}</div>`).join(''))
+      : revision('Tabla de Johana y plano', 'Se verá cuando se carguen las tablas de Johana.', '—', true, '')) +
+    revision('Vendidos del plano con ficha en la matriz',
+      'Cuántos puestos vendidos en el plano ya están asignados a un socio o comprador en la matriz.',
+      `<b>${num(conFicha)}</b> de ${num(vendidos)} <small>(${pctFicha}%)</small><span class="cc-barra"><i style="width:${pctFicha}%"></i></span>`, !pm.vendidos_sin_asignar.length,
+      `Faltan <b>${num(pm.vendidos_sin_asignar.length)}</b> fichas por registrar en la matriz.`, codigos(pm.vendidos_sin_asignar)) +
+    revision('Locales de la matriz que el plano no marca vendidos',
+      'Locales asignados en una ficha cuyo puesto en el plano figura disponible, bloqueado o separado.',
+      `<b>${num(pm.asignados_no_vendidos.length)}</b> de ${num(pm.locales_matriz)} locales`, !pm.asignados_no_vendidos.length,
+      'Marcar el puesto como vendido en el plano o corregir el local en la ficha.',
       `<div class="codigos">${pm.asignados_no_vendidos.map(x => `<span>${esc(x.codigo)} <small>${esc(ESTADO_TXT[x.estado] ?? x.estado)}</small></span>`).join('')}</div>`) +
-    grupo('Vendidos en el plano sin ficha en la matriz',
-      'Puestos vendidos en el plano que no están asignados a ningún socio ni comprador en la matriz.',
-      pm.vendidos_sin_asignar.length, codigos(pm.vendidos_sin_asignar)) +
-    grupo('El mismo puesto en dos fichas de la matriz', 'Un puesto debería estar asignado a una sola ficha.',
-      pm.asignados_dos_veces.length, codigos(pm.asignados_dos_veces)) +
+    revision('Puestos asignados a dos fichas',
+      'Un puesto debería estar en una sola ficha de la matriz.',
+      `<b>${num(pm.asignados_dos_veces.length)}</b> ${pm.asignados_dos_veces.length === 1 ? 'puesto' : 'puestos'}`, !pm.asignados_dos_veces.length,
+      'Dejar el puesto en una sola ficha.', codigos(pm.asignados_dos_veces)) +
     '<p class="fuente"><b>Fuentes:</b> plano de la app, última tabla de mercado de Johana y locales asignados en la matriz de socios. Los puestos se comparan por número (A-291 y V-291 son el mismo puesto).</p>';
 }
 

@@ -110,3 +110,37 @@
   .e-nom{grid-column:1/-1}
   .b-val{font-size:9.5px}
 }
+
+/* Cambios de las tablas de Johana: un renglon por tabla */
+.cambios-lista{display:flex;flex-direction:column}
+.cambio-dia{display:grid;grid-template-columns:150px 1fr auto;align-items:center;gap:6px 16px;padding:11px 2px;border-bottom:1px solid var(--line2)}
+.cambio-dia:last-child{border-bottom:0}
+.cd-fecha{font-size:12.5px;color:var(--muted)}.cd-fecha b{color:var(--ink);font-size:13.5px}
+.cd-chips{display:flex;flex-wrap:wrap;gap:6px 14px}
+.chip-cambio{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--ink)}
+.chip-cambio i{width:9px;height:9px;border-radius:50%;flex:none}
+.cambio-dia details{grid-column:1/-1}
+.cambio-dia summary,.cc-det summary{cursor:pointer;font-size:12px;font-weight:600;color:var(--blue);width:max-content}
+.cd-tipo{margin-top:8px}.cd-tipo>span{font-size:11.5px;font-weight:700;color:var(--muted)}
+.cd-tipo .codigos{margin-top:4px}
+
+/* Conciliacion: una fila por revision */
+.cc-lista{padding:6px 20px 16px}
+.cc-fila{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1.2fr);gap:6px 22px;align-items:start;padding:14px 0 14px 14px;border-bottom:1px solid var(--line2);border-left:3px solid #e3a21a;margin-left:-6px}
+.cc-fila.ok{border-left-color:var(--green)}
+.cc-fila h4{font-size:13px;font-weight:700;margin-bottom:3px}
+.cc-fila p{font-size:12px;color:var(--muted);line-height:1.45}
+.cc-res{font-size:13px;line-height:1.5}
+.cc-res b{font-size:20px;font-weight:800;line-height:1}
+.cc-res small{color:var(--muted)}
+.cc-pill{display:table;margin-bottom:6px;font-size:10.5px;font-weight:700;letter-spacing:.3px;text-transform:uppercase;padding:2px 8px;border-radius:99px;background:#fbf0dc;color:#8a5a0b}
+.cc-fila.ok .cc-pill{background:var(--greenbg,#e7f6ec);color:var(--green-ink,#14713a)}
+.cc-barra{display:block;margin-top:6px;height:6px;border-radius:99px;background:var(--line2);overflow:hidden;max-width:180px}
+.cc-barra i{display:block;height:100%;background:var(--green);border-radius:99px}
+.cc-accion{font-size:12.5px;line-height:1.45}
+.cc-det{grid-column:1/-1}
+.cc-lista .fuente{margin-top:12px}
+@media(max-width:760px){
+  .cambio-dia{grid-template-columns:1fr}
+  .cc-fila{grid-template-columns:1fr}
+}
