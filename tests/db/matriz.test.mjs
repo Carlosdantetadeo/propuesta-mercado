@@ -58,6 +58,8 @@ before(async () => {
   await db.exec(await readFile('supabase/migrations/202612220002_cambio_titularidad.sql', 'utf8'));
   await db.exec(await readFile('supabase/migrations/202612220003_nombres_historial.sql', 'utf8'));
   await db.exec(await readFile('supabase/migrations/202612230001_indicadores_ocupacion.sql', 'utf8'));
+  await db.exec(await readFile('supabase/migrations/202612230002_ocupacion_tablas_johana.sql', 'utf8'));
+  await db.exec(await readFile('supabase/migrations/202612230003_subir_tabla_mercado.sql', 'utf8'));
   U.lector = '40000000-0000-4000-8000-000000000004';
   for (const [k, uid] of Object.entries(U)) {
     await db.query('insert into auth.users values($1)', [uid]);
@@ -440,8 +442,8 @@ test('ocupabilidad: la foto del dia se actualiza sola al cambiar un puesto; solo
   const hoy = async () => (await db.query(`select total,vendidos,disponibles,separados,bloqueados,origen from ocupacion_diaria
     where fecha = (now() at time zone 'America/Lima')::date`)).rows[0];
   // historial del informe de diciembre cargado por la migracion
-  const h = (await db.query("select count(*)::int n from ocupacion_diaria where origen='historico'")).rows[0].n;
-  assert.ok(h >= 11);
+  // el historial del informe paso a las tablas de Johana (202612230002): ocupacion_diaria queda solo con el plano
+  assert.equal((await db.query("select count(*)::int n from ocupacion_diaria where origen='historico'")).rows[0].n, 0);
   const antes = await hoy();
   assert.equal(antes.origen, 'automatico');
   const total = antes.total;
@@ -480,4 +482,45 @@ test('indicadores: datos solo para la cuenta habilitada y sin datos personales',
   assert.equal(s1.locales.length, 3);
   // el lector habilitado no lee la matriz directamente
   assert.equal((await as('lector', 'select * from socios', [], false)).rows.length, 0);
+});
+
+test('tablas de Johana: solo la cuenta habilitada las lee y llegan en indicadores_datos', async () => {
+  await db.query('update perfiles set ver_indicadores=true where id=$1', [U.lector]);
+  await db.exec(`insert into ocupacion_tablas values ('2026-12-21','t21.md',1009,539,403,0,67,19,now()),('2026-12-22','t22.md',1009,523,419,0,67,19,now());
+    insert into ocupacion_tabla_puestos values ('2026-12-21','A-811','vendido'),('2026-12-22','A-811','disponible'),('2026-12-22','A-813','vendido');
+    insert into ocupacion_tabla_cambios values ('2026-12-22','A-811','liberado');`);
+  assert.equal((await as('editor', 'select * from ocupacion_tablas')).rows.length, 0);
+  assert.equal((await as('lector', 'select * from ocupacion_tablas', [], false)).rows.length, 2);
+  await rejects(as('lector', "insert into ocupacion_tabla_cambios values ('2026-12-22','A-813','vendido')", [], false), /permission denied/);
+  const d = (await as('lector', 'select indicadores_datos() d', [], false)).rows[0].d;
+  assert.deepEqual(d.tablas.map(t => [t.fecha, t.vendidos]), [['2026-12-21', 539], ['2026-12-22', 523]]);
+  assert.equal(d.tabla_puestos.length, 2);              // solo la ultima tabla
+  assert.deepEqual(d.cambios, [{ fecha: '2026-12-22', codigo: 'A-811', tipo: 'liberado' }]);
+});
+
+test('subir tabla de mercado: solo con permiso, conteos de la base, no se guarda un corte mas antiguo', async () => {
+  const fila = (numero, estado, nombres = '') => ({ numero, codigo: `A-${numero}`, original: `A- ${numero}`, m2: '9', rubro: 'CARNE',
+    precio: 66000, estado, status: estado === 'disponible' ? '' : estado.toUpperCase(), nombres, apellidos: '', referencia: '' });
+  const filas = Array.from({ length: 1028 }, (_, i) => fila(i + 1, i < 19 ? 'eliminado' : i < 600 ? 'vendido' : 'disponible', i < 600 ? 'TITULAR' : ''));
+  const guardar = (user, fecha, f = filas, aal2 = false) => as(user, 'select tabla_mercado_guardar($1,$2,$3,$4) r',
+    [fecha, 'TABLA 23-12.xlsx', JSON.stringify(f), JSON.stringify([{ codigo: 'A-700', tipo: 'liberado' }, { codigo: 'A-1', tipo: 'invento' }])], aal2);
+  await rejects(guardar('lector', '2026-12-23'), /no tiene permiso/);
+  await rejects(as('editor', 'select tabla_mercado_base()'), /no tiene permiso/);
+  await db.query('update perfiles set subir_tablas=true where id=$1', [U.lector]);
+  await db.exec("delete from ocupacion_tablas where fecha > '2026-12-23'");
+  const r = (await guardar('lector', '2026-12-23')).rows[0].r;
+  assert.deepEqual([r.total, r.vendidos, r.disponibles, r.eliminados], [1009, 581, 428, 19]); // calculado en la base
+  assert.deepEqual((await db.query("select codigo,tipo from ocupacion_tabla_cambios where fecha='2026-12-23'")).rows, [{ codigo: 'A-700', tipo: 'liberado' }]);
+  assert.equal((await db.query('select count(*)::int n from ocupacion_tabla_puestos')).rows[0].n, 1028);
+  const base = (await as('lector', 'select tabla_mercado_base() b', [], false)).rows[0].b;
+  assert.equal(base.ultima.fecha, '2026-12-23');
+  assert.equal(base.filas.length, 1028);
+  assert.equal(base.filas[30].nombres, 'TITULAR');
+  // los nombres de la base no los lee quien solo ve el tablero
+  assert.equal((await as('editor', 'select * from tabla_mercado_ultima')).rows.length, 0);
+  await rejects(guardar('lector', '2026-12-20'), /corte más nuevo/);
+  await rejects(guardar('lector', '2026-12-23', filas.slice(0, 100)), /se esperan alrededor de 1028/);
+  await rejects(guardar('lector', '2026-12-23', [...filas.slice(0, 1027), fila(5, 'vendido')]), /repetidos/);
+  // el mismo dia se puede volver a guardar (reemplaza)
+  assert.equal((await guardar('lector', '2026-12-23')).rows[0].r.vendidos, 581);
 });

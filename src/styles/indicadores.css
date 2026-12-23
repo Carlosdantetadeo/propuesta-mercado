@@ -25,6 +25,21 @@
 .ind-tabla{margin-top:12px;box-shadow:none;max-height:420px}
 .ind-tabla td,.ind-tabla th{padding:9px 14px}
 .ind-tabla .num{text-align:right;font-variant-numeric:tabular-nums}
+.fuente{font-size:11.5px;color:var(--muted);margin:-4px 0 12px;line-height:1.5}
+.ind-card .fuente{margin:10px 0 0}
+.fuente b{color:var(--ink);font-weight:700}
+.seg.sm button{padding:7px 11px;font-size:12px}
+.fin-acc{justify-content:flex-end;margin-top:6px}
+.cc-grupo{margin-bottom:14px}
+.cc-grupo:last-child{margin-bottom:0}
+.cc-grupo h4{font-size:12.5px;font-weight:700;margin-bottom:4px}
+.cc-grupo p{font-size:12px;color:var(--muted);margin-bottom:6px;line-height:1.45}
+.cc-grupo details summary{cursor:pointer;font-size:12px;font-weight:600;color:var(--blue)}
+.codigos{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.codigos span{font-size:11.5px;font-variant-numeric:tabular-nums;background:var(--line2);border-radius:6px;padding:3px 7px}
+.codigos span small{color:var(--muted)}
+.ind-tabla td.cods{white-space:normal;font-size:11.5px;color:var(--muted);min-width:260px}
+.ok-cero{color:var(--green-ink);font-weight:600;font-size:12px}
 .ind-pie{font-size:12px;color:var(--faint);text-align:center}
 
 .leyenda{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:4px 0 6px}
@@ -78,6 +93,15 @@
 
 @media(max-width:640px){
   .ind-stat{min-width:calc(50% - 7px)}
+  /* las tablas del tablero NO pasan a tarjetas (regla de admin.css): se desplazan de lado */
+  .ind-tabla{overflow:auto;background:#fff;border:1px solid var(--line);border-radius:var(--r)}
+  .ind-tabla table{display:table;min-width:560px}
+  .ind-tabla thead{display:table-header-group}
+  .ind-tabla tbody{display:table-row-group}
+  .ind-tabla tbody tr{display:table-row;border:0;border-radius:0;padding:0;margin:0;box-shadow:none}
+  .ind-tabla tbody td{display:table-cell;padding:8px 10px;border-bottom:1px solid var(--line2);white-space:nowrap}
+  .ind-tabla tbody td.cods{white-space:normal}
+  .ind-acciones{flex-wrap:wrap;width:100%}
   .ind-stat b{font-size:19px;white-space:normal}
   .ind-stat.hero b{font-size:24px}
   .rubro{grid-template-columns:1fr 84px;gap:4px 10px}

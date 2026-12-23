@@ -34,7 +34,7 @@ import '../../styles/indicadores.css';
   <div id="dash" class="wrap" hidden>
     <header class="top">
       <div class="brand">PROMASA <small>Tablero de indicadores</small></div>
-      <nav class="nav"><a href="/admin/indicadores" class="on">Indicadores</a><a href="/plano">Ver plano ↗</a></nav>
+      <nav class="nav"><a href="/admin/indicadores" class="on">Indicadores</a><a href="/admin/tablas" id="link-tablas" hidden>Tablas de mercado</a><a href="/plano">Ver plano ↗</a></nav>
       <div class="account">
         <span id="who" class="badge-admin">—</span>
         <button data-logout class="btn sm">Salir</button>
@@ -51,42 +51,65 @@ import '../../styles/indicadores.css';
           <h2>Ocupabilidad del mercado</h2>
           <p id="oc-titular" class="ind-titular"></p>
         </div>
-        <div class="seg" id="rango">
-          <button data-r="mes" class="on">Este mes</button><button data-r="30">Últimos 30 días</button><button data-r="todo">Todo</button>
-        </div>
       </div>
+      <p class="fuente"><b>Fuente:</b> plano de la app — estado actual de cada puesto (lo mismo que se ve en el plano).</p>
       <div class="stats" id="oc-stats"></div>
 
       <div class="ind-card">
         <div class="ind-card-cab">
           <h3>Evolución de los puestos por estado</h3>
           <div class="ind-acciones">
-            <button class="btn sm" id="btn-tabla" aria-pressed="false">Ver tabla</button>
-            <button class="btn sm" id="btn-csv">Descargar CSV</button>
+            <div class="seg sm" id="fuente-graf" role="group" aria-label="Fuente del gráfico">
+              <button data-f="tablas" class="on">Tablas de Johana</button><button data-f="plano">Plano (app)</button>
+            </div>
+            <div class="seg sm" id="rango" role="group" aria-label="Periodo">
+              <button data-r="mes" class="on">Este mes</button><button data-r="30">30 días</button><button data-r="todo">Todo</button>
+            </div>
           </div>
         </div>
+        <p id="graf-titular" class="ind-titular"></p>
         <div class="leyenda" id="oc-leyenda"></div>
         <div class="grafico" id="oc-grafico" role="img" aria-label="Gráfico de la evolución de los puestos por estado"></div>
+        <div class="ind-acciones fin-acc">
+          <button class="btn sm" id="btn-tabla" aria-pressed="false">Ver tabla</button>
+          <button class="btn sm" id="btn-csv">Descargar CSV</button>
+        </div>
         <div class="tablewrap ind-tabla" id="oc-tabla" hidden></div>
-        <p class="ind-nota">Ocupado = puesto vendido · Disponible = libre para vender · Separado = reservado por un asesor · Bloqueado = marcado como bloqueado. El % ocupado es sobre el total de puestos. El historial se guarda solo cada día que cambia el estado de algún puesto.</p>
+        <p class="fuente" id="graf-fuente"></p>
+      </div>
+
+      <div class="ind-card">
+        <div class="ind-card-cab"><h3>Cambios registrados en las tablas de Johana</h3><span class="faint" id="cambios-nota"></span></div>
+        <div class="tablewrap ind-tabla" id="oc-cambios"></div>
+        <p class="fuente"><b>Fuente:</b> comparación de cada tabla de mercado de Johana con la anterior. Una corrección de nombre (nombre completado o mal escrito) no se cuenta como cambio de titular.</p>
       </div>
 
       <div class="ind-card">
         <div class="ind-card-cab"><h3>Ocupabilidad por rubro</h3><span class="faint" id="rubro-nota"></span></div>
         <div class="leyenda" id="rubro-leyenda"></div>
         <div id="oc-rubros" class="rubros"></div>
+        <p class="fuente"><b>Fuente:</b> plano de la app (rubro y estado de cada puesto).</p>
       </div>
+    </section>
+
+    <!-- CONCILIACION -->
+    <section class="ind-bloque">
+      <div class="ind-cab"><div><h2>Conciliación de datos</h2><p class="ind-titular">Puestos en los que las fuentes no dicen lo mismo. Lo ideal es que todo esté en cero.</p></div></div>
+      <div class="stats" id="cc-stats"></div>
+      <div class="ind-card" id="cc-detalle"></div>
     </section>
 
     <!-- VENTAS -->
     <section class="ind-bloque">
       <div class="ind-cab"><h2>Socios y ventas</h2></div>
+      <p class="fuente"><b>Fuente:</b> matriz de socios (fichas, locales asignados y precios pactados). "Por vender" usa el precio de lista de los puestos disponibles del plano.</p>
       <div class="stats" id="ve-stats"></div>
     </section>
 
     <!-- FIRMAS -->
     <section class="ind-bloque">
       <div class="ind-cab"><div><h2>Firmas de contrato</h2><p id="fi-titular" class="ind-titular"></p></div></div>
+      <p class="fuente"><b>Fuente:</b> matriz de socios — marcas del módulo Firmas (Anexo I, cita y contrato).</p>
       <div class="stats" id="fi-stats"></div>
       <div class="ind-card"><h3>Socios y compradores por etapa</h3><div id="fi-etapas" class="embudo"></div></div>
     </section>
@@ -94,6 +117,7 @@ import '../../styles/indicadores.css';
     <!-- COBRANZA -->
     <section class="ind-bloque">
       <div class="ind-cab"><div><h2>Cobranza</h2><p id="co-titular" class="ind-titular"></p></div></div>
+      <p class="fuente"><b>Fuente:</b> matriz de socios — montos de cada ficha, cronograma calculado con el simulador (TEA, desgravamen y portes) y pagos registrados. Un pago que no se registró aparece como deuda.</p>
       <div class="avance"><div class="ratio"><i id="co-barra"></i></div><span class="ratio-pct" id="co-pct"></span></div>
       <div class="stats" id="co-stats"></div>
       <div class="ind-card">

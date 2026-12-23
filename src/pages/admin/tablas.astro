@@ -1,0 +1,85 @@
+---
+// Tablas de mercado: se sube el Excel del dia, la pagina lo convierte a .md, arma el comparativo con
+// la tabla anterior (reglas fijas, sin IA) y lo guarda en el historial del tablero de indicadores.
+// Acceso: perfiles.subir_tablas (202612230003). El archivo se lee en el navegador.
+import '../../styles/admin.css';
+import '../../styles/indicadores.css';
+import '../../styles/tablas.css';
+---
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#EE7326" />
+  <meta name="robots" content="noindex" />
+  <link rel="icon" type="image/png" href="/brand/favicon-32.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Oswald:wght@600&display=swap" rel="stylesheet" />
+  <title>Tablas de mercado · PROMASA</title>
+</head>
+<body>
+  <div id="login" class="login no-print" hidden>
+    <form id="login-form" class="card">
+      <div class="brand" style="margin-bottom:14px">PROMASA <small>Tablas de mercado</small></div>
+      <h1>Subir tabla de mercado</h1>
+      <p>Convierte el Excel a .md, arma el comparativo con la tabla anterior y actualiza el tablero.</p>
+      <p id="login-err" class="err" hidden></p>
+      <label>Correo<input id="email" type="email" autocomplete="username" required /></label>
+      <label>Contraseña<input id="password" type="password" autocomplete="current-password" required /></label>
+      <button class="btn primary" type="submit" style="width:100%;margin-top:4px">Entrar</button>
+    </form>
+  </div>
+
+  <div id="dash" class="wrap" hidden>
+    <header class="top no-print">
+      <div class="brand">PROMASA <small>Tablas de mercado</small></div>
+      <nav class="nav"><a href="/admin/tablas" class="on">Tablas de mercado</a><a href="/admin/indicadores" id="link-ind" hidden>Indicadores</a></nav>
+      <div class="account">
+        <span id="who" class="badge-admin">—</span>
+        <button data-logout class="btn sm">Salir</button>
+      </div>
+    </header>
+
+    <p id="demo-banner" class="demo-banner no-print" hidden><b>MODO DEMOSTRACIÓN.</b> Puedes subir archivos y ver el comparativo; no se guarda nada.</p>
+    <p id="load-err" class="err no-print" hidden></p>
+
+    <section class="ind-card no-print pasos-subir">
+      <div class="paso">
+        <h3><span class="num">1</span> Tabla nueva</h3>
+        <p class="faint">El Excel que te mandan (también acepta un .md de la carpeta).</p>
+        <label class="btn primary archivo">Elegir archivo…<input id="f-nueva" type="file" accept=".xlsx,.md" hidden /></label>
+        <p id="nueva-info" class="info"></p>
+        <label class="campo">Fecha del corte <input id="corte" type="date" required /></label>
+      </div>
+      <div class="paso">
+        <h3><span class="num">2</span> Comparar contra</h3>
+        <label class="opcion"><input type="radio" name="base" value="guardada" checked /> <span id="base-guardada">Última tabla guardada</span></label>
+        <label class="opcion"><input type="radio" name="base" value="archivo" /> Otro archivo (Excel o .md)</label>
+        <label class="btn sm archivo" id="lbl-base" hidden>Elegir tabla anterior…<input id="f-base" type="file" accept=".xlsx,.md" hidden /></label>
+        <p id="base-info" class="info"></p>
+      </div>
+      <div class="paso">
+        <h3><span class="num">3</span> Resultado</h3>
+        <button class="btn primary" id="btn-comparar" disabled>Comparar</button>
+        <div class="acciones-res" id="acciones" hidden>
+          <button class="btn" id="btn-md">Descargar .md</button>
+          <button class="btn" id="btn-pdf">Imprimir / guardar PDF</button>
+          <button class="btn green" id="btn-guardar">Guardar en el historial</button>
+        </div>
+        <p id="res-info" class="info"></p>
+      </div>
+    </section>
+    <p id="avisos" class="err no-print" hidden></p>
+
+    <div id="informe"></div>
+  </div>
+
+  <div id="toast" class="toast no-print" hidden></div>
+
+  <script>
+    import '../../lib/tablas/app';
+  </script>
+</body>
+</html>
