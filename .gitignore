@@ -39,3 +39,6 @@ trabajo JOHANA mejorado/
 /supabase/imports/20261203_sync_tabla_1028_liberacion_puestos.sql
 /supabase/imports/20261205_sync_tabla_1028_05_12.sql
 /supabase/imports/20261207_corrige_desfase_a298_a300_a702.sql
+
+# Modulo A (carga desde la hoja): informes y copias con datos reales
+/reports/
