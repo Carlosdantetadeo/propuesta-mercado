@@ -148,9 +148,9 @@ async function pintarPorLiberar(base: Tabla) {
     $('liberar-nota').textContent = `tabla del ${ddmm($<HTMLInputElement>('corte').value)} comparada con el plano de ahora`;
     lista.innerHTML = !l.length
       ? '<p class="ok-plano">✓ Nada por liberar: todos los puestos disponibles en la tabla ya están disponibles en el plano.</p>'
-      : `<p class="info-liberar">La tabla los da como <b>disponibles</b>, pero en el plano siguen vendidos o separados. Libéralos en el panel de <a href="/admin/puestos">Puestos</a> con "Liberar puesto". Esta lista no cambia nada por sí sola.</p>
+      : `<p class="info-liberar">La tabla los da como <b>disponibles</b>, pero en el plano siguen ocupados. Libéralos en el panel de <a href="/admin/puestos">Puestos</a> con "Liberar puesto". Esta lista no cambia nada por sí sola.</p>
         <div class="tablewrap"><table class="cmp verde"><thead><tr><th>Puesto</th><th>Rubro</th><th>En el plano</th><th>Titular anterior</th></tr></thead><tbody>` +
-        l.map(x => `<tr><td>${esc(x.codigo)}${x.codigo_plano !== x.codigo ? ` <small class="faint">(plano: ${esc(x.codigo_plano)})</small>` : ''}</td><td>${esc(x.rubro)}</td><td>${x.estado_plano === 'vendido' ? 'Vendido' : 'Separado'}</td><td>${esc(x.titular_anterior)}</td></tr>`).join('') +
+        l.map(x => `<tr><td>${esc(x.codigo)}${x.codigo_plano !== x.codigo ? ` <small class="faint">(plano: ${esc(x.codigo_plano)})</small>` : ''}</td><td>${esc(x.rubro)}</td><td>Ocupado</td><td>${esc(x.titular_anterior)}</td></tr>`).join('') +
         `</tbody></table></div><p class="tot-liberar"><b>Total: ${l.length} ${l.length === 1 ? 'puesto' : 'puestos'}</b> <button class="btn sm" id="copiar-liberar">Copiar códigos</button></p>`;
     $('copiar-liberar')?.addEventListener('click', async () => { await navigator.clipboard.writeText(l.map(x => x.codigo_plano).join(', ')); toast('Códigos copiados'); });
   } catch (err: any) {
