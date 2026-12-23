@@ -29,3 +29,6 @@ playwright-report/
 /SIMULADOR*.xlsx
 /*.docx
 /supabase/privado/
+
+# Tablas de mercado de Johana: tienen nombres de titulares (no subir)
+trabajo JOHANA mejorado/
