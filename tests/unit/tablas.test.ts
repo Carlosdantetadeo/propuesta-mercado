@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { aMarkdown, cambiosHistorial, celdasDeMd, comparar, contar, corteDeNombre, esCorreccion, leerFilas } from '../../src/lib/tablas/mercado';
+import { aMarkdown, cambiosHistorial, celdasDeMd, comparar, contar, corteDeNombre, esCorreccion, leerFilas, porLiberar } from '../../src/lib/tablas/mercado';
 import { informeHTML } from '../../src/lib/tablas/informe';
 
 const CAB = ['PUESTO DE MERCADO', 'M2 NETOS', 'RUBRO', 'PRECIO DE VENTA IGV INCLUIDO $', 'STATUS', 'NOMBRES', 'APELLIDOS', 'REFERENCIA'];
@@ -75,4 +75,19 @@ test('el informe escapa el contenido del Excel', () => {
   const t = (n: string) => leerFilas(excel([['A- 1', '9', 'CARNE', 1, n ? 'VENDIDO' : null, n, '', '']]));
   const html = informeHTML(comparar(t(''), t('<img src=x onerror=alert(1)>')), 'a', 'b', 'hoy');
   assert.ok(!html.includes('<img') && html.includes('&lt;img'));
+});
+
+test('puestos por liberar: disponibles en la tabla que el plano tiene vendidos o separados (por numero)', () => {
+  const base = leerFilas(excel([['A- 284', '9', 'LECHE', 66000, 'VENDIDO', 'PEDRO', 'SALAS ORTIZ', ''], ['A- 290', '9', 'POLLO', 66000, 'VENDIDO', 'ANA', 'RUIZ', '']]));
+  const nueva = leerFilas(excel([
+    ['A- 284', '9', 'LECHE', 66000, null, null, null, null],   // plano: vendido -> liberar
+    ['A- 290', '9', 'POLLO', 66000, null, null, null, null],   // plano: separado (con otro prefijo) -> liberar
+    ['A- 300', '9', 'POLLO', 66000, null, null, null, null],   // plano: disponible -> nada
+    ['A- 310', '9', 'POLLO', 66000, 'VENDIDO', 'X', 'Y', ''],  // vendido en la tabla -> nada
+  ]));
+  const plano = [{ codigo: 'A-284', estado: 'vendido' }, { codigo: 'V-290', estado: 'separado' }, { codigo: 'A-300', estado: 'disponible' }, { codigo: 'A-310', estado: 'vendido' }];
+  assert.deepEqual(porLiberar(nueva, plano, base), [
+    { codigo: 'A-284', codigo_plano: 'A-284', rubro: 'LECHE', estado_plano: 'vendido', titular_anterior: 'PEDRO SALAS ORTIZ' },
+    { codigo: 'A-290', codigo_plano: 'V-290', rubro: 'POLLO', estado_plano: 'separado', titular_anterior: 'ANA RUIZ' },
+  ]);
 });

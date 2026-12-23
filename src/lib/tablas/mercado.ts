@@ -207,3 +207,24 @@ export function corteDeNombre(nombre: string): string | null {
   const m = /(?<!\d)(\d{1,2})[-_.](1[0-2]|0?[1-9])(?!\d)/.exec(nombre);
   return m ? `${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}` : null;
 }
+
+// ------------------------------------------------------------------ puestos por liberar en el plano
+export type PorLiberar = { codigo: string; codigo_plano: string; rubro: string; estado_plano: string; titular_anterior: string };
+/**
+ * Puestos que la tabla nueva da como DISPONIBLES pero el plano (app) todavia tiene vendidos o separados:
+ * son los que hay que liberar a mano en el panel de Puestos. Se comparan por numero (A-291 = V-291).
+ * El titular anterior sale de la tabla de comparacion (`base`), si se dio.
+ */
+export function porLiberar(nueva: Tabla, plano: { codigo: string; estado: string }[], base?: Tabla): PorLiberar[] {
+  const nro = (c: string) => Number(/(\d+)\s*$/.exec(c)?.[1] ?? NaN);
+  const p = new Map(plano.map(x => [nro(x.codigo), x]));
+  const ant = new Map((base?.filas ?? []).map(f => [f.numero, f]));
+  return nueva.filas
+    .filter(f => f.estado === 'disponible')
+    .flatMap(f => {
+      const x = p.get(f.numero);
+      if (!x || (x.estado !== 'vendido' && x.estado !== 'separado')) return [];
+      const a = ant.get(f.numero);
+      return [{ codigo: f.codigo, codigo_plano: x.codigo, rubro: f.rubro, estado_plano: x.estado, titular_anterior: a ? titular(a) : '' }];
+    });
+}

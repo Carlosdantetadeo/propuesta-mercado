@@ -2,7 +2,7 @@
 // anterior y guardarlo en el historial del tablero. Todo con reglas fijas (./mercado, ./informe).
 import { readSheet } from 'read-excel-file/browser';
 import { supabase } from '../supabase';
-import { aMarkdown, cambiosHistorial, celdasDeMd, comparar, contar, corteDeNombre, leerFilas, type Comparativo, type Fila, type Tabla } from './mercado';
+import { aMarkdown, cambiosHistorial, celdasDeMd, comparar, contar, corteDeNombre, leerFilas, porLiberar, type Comparativo, type Fila, type Tabla } from './mercado';
 import { informeHTML } from './informe';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -83,7 +83,7 @@ function resumenTabla(t: Tabla) {
 
 $('f-nueva').addEventListener('change', async e => {
   const f = (e.target as HTMLInputElement).files?.[0]; if (!f) return;
-  show('avisos', false); resultado = null; show('acciones', false); $('informe').innerHTML = ''; $('res-info').textContent = '';
+  show('avisos', false); resultado = null; show('acciones', false); $('informe').innerHTML = ''; $('res-info').textContent = ''; show('liberar-card', false);
   try {
     const t = await leerArchivo(f);
     if (t.filas.length < 900) throw new Error(`Solo se leyeron ${t.filas.length} puestos. ¿Es la tabla de mercado 1028?`);
@@ -124,8 +124,39 @@ $('btn-comparar').addEventListener('click', () => {
   $('res-info').innerHTML = !supabase ? 'En la demostración no se guarda.'
     : guardable ? `Al guardar, el tablero mostrará el corte del <b>${corteB}</b> y estos cambios.`
     : `Ya hay guardado un corte más nuevo (${ddmm(baseGuardada!.fecha)}): este solo se compara.`;
+  void pintarPorLiberar(base.tabla);
   $('informe').scrollIntoView({ behavior: 'smooth', block: 'start' });
 });
+
+/** Lee el plano (estado actual de cada puesto) y lista los que la tabla nueva da disponibles pero el plano no. */
+async function leerPlano(): Promise<{ codigo: string; estado: string }[]> {
+  const todos: { codigo: string; estado: string }[] = [];
+  for (let off = 0; ; off += 1000) {
+    const { data, error } = await supabase!.from('puestos').select('codigo,estado').order('codigo').range(off, off + 999);
+    if (error) throw new Error(error.message);
+    todos.push(...(data as any[]));
+    if (!data || data.length < 1000) return todos;
+  }
+}
+async function pintarPorLiberar(base: Tabla) {
+  const card = $('liberar-card'), lista = $('liberar-lista');
+  card.hidden = false;
+  if (!supabase) { $('liberar-nota').textContent = ''; lista.innerHTML = '<div class="empty">En la demostración no hay plano para comparar.</div>'; return; }
+  lista.innerHTML = '<div class="empty">Comparando con el plano…</div>';
+  try {
+    const l = porLiberar(nueva!.tabla, await leerPlano(), base);
+    $('liberar-nota').textContent = `tabla del ${ddmm($<HTMLInputElement>('corte').value)} comparada con el plano de ahora`;
+    lista.innerHTML = !l.length
+      ? '<p class="ok-plano">✓ Nada por liberar: todos los puestos disponibles en la tabla ya están disponibles en el plano.</p>'
+      : `<p class="info-liberar">La tabla los da como <b>disponibles</b>, pero en el plano siguen vendidos o separados. Libéralos en el panel de <a href="/admin/puestos">Puestos</a> con "Liberar puesto". Esta lista no cambia nada por sí sola.</p>
+        <div class="tablewrap"><table class="cmp verde"><thead><tr><th>Puesto</th><th>Rubro</th><th>En el plano</th><th>Titular anterior</th></tr></thead><tbody>` +
+        l.map(x => `<tr><td>${esc(x.codigo)}${x.codigo_plano !== x.codigo ? ` <small class="faint">(plano: ${esc(x.codigo_plano)})</small>` : ''}</td><td>${esc(x.rubro)}</td><td>${x.estado_plano === 'vendido' ? 'Vendido' : 'Separado'}</td><td>${esc(x.titular_anterior)}</td></tr>`).join('') +
+        `</tbody></table></div><p class="tot-liberar"><b>Total: ${l.length} ${l.length === 1 ? 'puesto' : 'puestos'}</b> <button class="btn sm" id="copiar-liberar">Copiar códigos</button></p>`;
+    $('copiar-liberar')?.addEventListener('click', async () => { await navigator.clipboard.writeText(l.map(x => x.codigo_plano).join(', ')); toast('Códigos copiados'); });
+  } catch (err: any) {
+    lista.innerHTML = `<div class="empty">No se pudo leer el plano: ${esc(err?.message || err)}</div>`;
+  }
+}
 
 $('btn-md').addEventListener('click', () => {
   const corte = ddmm($<HTMLInputElement>('corte').value);
