@@ -179,7 +179,7 @@
   <div id="dash" class="wrap" hidden>
     <header class="top">
       <div class="brand">PROMASA <small>Tablero de puestos · Administrador</small></div>
-      <div class="account"><span class="badge-admin" id="who">Administrador</span><a class="btn sm ghost hide-sm" href="/plano">Ver plano ↗</a><button id="logout" class="btn sm">Salir</button></div>
+      <div class="account"><span class="badge-admin" id="who">Administrador</span><a class="btn sm" id="link-indicadores" href="/admin/indicadores" hidden>Indicadores</a><a class="btn sm ghost hide-sm" href="/plano">Ver plano ↗</a><button id="logout" class="btn sm">Salir</button></div>
     </header>
 
     <div class="stats">
@@ -260,6 +260,12 @@
       // verificar rol admin
       const uid=(await supabase!.auth.getUser()).data.user?.id;
       const { data:perfil } = await supabase!.from('perfiles').select('rol,nombre').eq('id',uid).single();
+      // Tablero de indicadores: solo cuentas con perfiles.ver_indicadores (202612230001).
+      // Consulta aparte: si la migracion aun no esta aplicada, falla sin afectar este panel.
+      const { data:ind } = await supabase!.from('perfiles').select('ver_indicadores').eq('id',uid).maybeSingle();
+      const verIndicadores=!!(ind as any)?.ver_indicadores;
+      if(verIndicadores && perfil?.rol!=='admin'){ location.href='/admin/indicadores'; return; }
+      $('link-indicadores').hidden=!verIndicadores;
       if(!perfil || perfil.rol!=='admin'){
         await supabase!.auth.signOut();
         $('login').hidden=false;
