@@ -32,3 +32,10 @@ playwright-report/
 
 # Tablas de mercado de Johana: tienen nombres de titulares (no subir)
 trabajo JOHANA mejorado/
+
+# Scripts de carga con nombres de ocupantes (ya aplicados en Supabase): no subir
+/supabase/imports/20261118_ocupantes_desde_tabla.sql
+/supabase/imports/20261128_actualizacion_26_11_vs_28_11.sql
+/supabase/imports/20261203_sync_tabla_1028_liberacion_puestos.sql
+/supabase/imports/20261205_sync_tabla_1028_05_12.sql
+/supabase/imports/20261207_corrige_desfase_a298_a300_a702.sql
