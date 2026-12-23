@@ -24,6 +24,8 @@ const fCorta = (iso: string) => `${Number(iso.slice(8, 10))} ${MESES[Number(iso.
 const fMes = (ym: string) => `${MESES[Number(ym.slice(5, 7)) - 1]} ${ym.slice(2, 4)}`;
 
 /** Color por estado: sigue a la entidad, nunca al orden (validado: CVD y vision normal pasan). */
+/** En el plano solo hay tres estados: ocupado, disponible y bloqueado (no se muestra 'separado'). */
+const VISIBLES = ESTADOS.filter(e => e.id !== 'separados');
 const COLOR: Record<IdEstado, string> = { vendidos: '#2563eb', disponibles: '#ea7a1f', bloqueados: '#0f9f7a', separados: '#d4a017' };
 
 // Tablas de Johana de diciembre (solo para el modo demostracion, sin base de datos).
@@ -67,7 +69,7 @@ async function iniciar() {
     ];
     liberaciones = [
       { fecha: '2026-12-22', codigo: 'D-12', antes: 'vendido' }, { fecha: '2026-12-22', codigo: 'D-40', antes: 'vendido' },
-      { fecha: '2026-12-22', codigo: 'D-77', antes: 'separado' }, { fecha: '2026-12-18', codigo: 'D-210', antes: 'vendido' },
+      { fecha: '2026-12-22', codigo: 'D-77', antes: 'vendido' }, { fecha: '2026-12-18', codigo: 'D-210', antes: 'vendido' },
     ];
     return pintarTodo('Demostración');
   }
@@ -163,7 +165,7 @@ function pintarHoyPlano() {
     `<div class="stat ind-stat" style="--c:${COLOR[id]}"><span>${label}</span><b>${num(c[id])}</b><small>${pct(c[id], c.total)}% del total</small></div>`;
   $('oc-stats').innerHTML =
     `<div class="stat ind-stat hero"><span>% ocupado hoy (plano)</span><b>${o}%</b><small>${num(c.vendidos)} de ${num(c.total)} puestos</small></div>` +
-    tile('vendidos', 'Ocupados (vendidos)') + tile('disponibles', 'Disponibles') + tile('separados', 'Separados') + tile('bloqueados', 'Bloqueados');
+    tile('vendidos', 'Ocupados') + tile('disponibles', 'Disponibles') + tile('bloqueados', 'Bloqueados');
 }
 
 function pintarOcupacion() {
@@ -184,11 +186,11 @@ function pintarOcupacion() {
     : `${nombreFuente}, del ${fCorta(v.inicio.fecha)} al ${fCorta(v.fin.fecha)} la ocupación ${o1 < o0 ? 'bajó' : o1 > o0 ? 'subió' : 'se mantuvo'} ${o1 === o0 ? `en <b>${o1}%</b>` : `de <b>${o0}%</b> a <b>${o1}%</b>`}: ` +
       `${signo(v.delta.vendidos)} ocupados, ${signo(v.delta.disponibles)} disponibles${v.delta.bloqueados ? `, ${signo(v.delta.bloqueados)} bloqueados` : ''}.`;
 
-  const series = ESTADOS.filter(e => e.id !== 'separados' || s.some(f => f.separados > 0));
+  const series = VISIBLES;
   $('oc-leyenda').innerHTML = series.map(e => `<span><i style="background:${COLOR[e.id]}"></i>${e.label}</span>`).join('');
   graficoLineas($('oc-grafico'), s, series.map(e => e.id));
-  $('oc-tabla').innerHTML = `<table><thead><tr><th>Fecha</th>${ESTADOS.map(e => `<th class="num">${e.label}</th>`).join('')}<th class="num">Total</th><th class="num">% ocupado</th>${fuente === 'tablas' ? '<th>Archivo</th>' : ''}</tr></thead><tbody>` +
-    [...s].reverse().map(f => `<tr><td>${fCorta(f.fecha)} ${f.fecha.slice(0, 4)}${fuente === 'plano' && f.fecha === hoy ? ' <span class="faint">(hoy)</span>' : ''}</td>${ESTADOS.map(e => `<td class="num">${num(f[e.id])}</td>`).join('')}<td class="num">${num(f.total)}</td><td class="num"><b>${ocupacion(f)}%</b></td>${fuente === 'tablas' ? `<td class="faint">${esc((f as any).archivo || '')}</td>` : ''}</tr>`).join('') +
+  $('oc-tabla').innerHTML = `<table><thead><tr><th>Fecha</th>${VISIBLES.map(e => `<th class="num">${e.label}</th>`).join('')}<th class="num">Total</th><th class="num">% ocupado</th>${fuente === 'tablas' ? '<th>Archivo</th>' : ''}</tr></thead><tbody>` +
+    [...s].reverse().map(f => `<tr><td>${fCorta(f.fecha)} ${f.fecha.slice(0, 4)}${fuente === 'plano' && f.fecha === hoy ? ' <span class="faint">(hoy)</span>' : ''}</td>${VISIBLES.map(e => `<td class="num">${num(f[e.id])}</td>`).join('')}<td class="num">${num(f.total)}</td><td class="num"><b>${ocupacion(f)}%</b></td>${fuente === 'tablas' ? `<td class="faint">${esc((f as any).archivo || '')}</td>` : ''}</tr>`).join('') +
     '</tbody></table>';
   show('oc-tabla', verTabla);
   $('btn-tabla').textContent = verTabla ? 'Ocultar tabla' : 'Ver tabla';
@@ -218,27 +220,20 @@ function pintarCambios() {
   }).join('');
 }
 
-/** Puestos liberados en el plano (auditoria): un renglon por dia, en el periodo elegido. */
+/** Puestos liberados en el plano (auditoria): pasaron de ocupado a disponible. Un renglon por dia. */
 function pintarLiberaciones() {
   const el = $('oc-liberados');
   $('lib-nota').textContent = rango === 'todo' ? 'todo el historial' : rango === 'mes' ? 'este mes' : 'últimos 30 días';
   if (liberaciones === null) { el.innerHTML = '<div class="empty">Falta aplicar en Supabase la migración 202612230004_indicadores_liberaciones.sql.</div>'; return; }
   const desde = desdeRango();
-  const dias = new Map<string, { vendido: string[]; separado: string[] }>();
-  for (const l of liberaciones) {
-    if (desde && l.fecha < desde) continue;
-    const d = dias.get(l.fecha) ?? { vendido: [], separado: [] };
-    (l.antes === 'vendido' ? d.vendido : d.separado).push(l.codigo);
-    dias.set(l.fecha, d);
-  }
+  const dias = new Map<string, string[]>();
+  for (const l of liberaciones) if (!desde || l.fecha >= desde) dias.set(l.fecha, [...(dias.get(l.fecha) ?? []), l.codigo]);
   if (!dias.size) { el.innerHTML = '<div class="empty">No se liberó ningún puesto en este periodo.</div>'; return; }
-  const totV = [...dias.values()].reduce((a, d) => a + d.vendido.length, 0);
-  const totS = [...dias.values()].reduce((a, d) => a + d.separado.length, 0);
-  const chip = (n: number, color: string, uno: string, varios: string) => n ? `<span class="chip-cambio"><i style="background:${color}"></i><b>${num(n)}</b> ${n === 1 ? uno : varios}</span>` : '';
-  el.innerHTML = `<div class="lib-total">${chip(totV, '#ea7a1f', 'puesto vendido liberado', 'puestos vendidos liberados')}${chip(totS, '#d4a017', 'separación liberada', 'separaciones liberadas')}<span class="faint">en total</span></div>` +
-    [...dias].sort(([a], [b]) => b.localeCompare(a)).map(([f, d]) => `<div class="cambio-dia"><div class="cd-fecha"><b>${fCorta(f)}</b></div>
-      <div class="cd-chips">${chip(d.vendido.length, '#ea7a1f', 'puesto vendido liberado', 'puestos vendidos liberados')}${chip(d.separado.length, '#d4a017', 'separación liberada', 'separaciones liberadas')}</div>
-      <details><summary>Ver puestos</summary>${d.vendido.length ? `<div class="cd-tipo"><span>Estaban vendidos</span>${codigos(d.vendido)}</div>` : ''}${d.separado.length ? `<div class="cd-tipo"><span>Estaban separados</span>${codigos(d.separado)}</div>` : ''}</details></div>`).join('');
+  const chip = (n: number) => `<span class="chip-cambio"><i style="background:#ea7a1f"></i><b>${num(n)}</b> ${n === 1 ? 'puesto liberado' : 'puestos liberados'}</span>`;
+  const total = [...dias.values()].reduce((a, l) => a + l.length, 0);
+  el.innerHTML = `<div class="lib-total">${chip(total)}<span class="faint">en total (pasaron de ocupado a disponible)</span></div>` +
+    [...dias].sort(([a], [b]) => b.localeCompare(a)).map(([f, l]) => `<div class="cambio-dia"><div class="cd-fecha"><b>${fCorta(f)}</b></div>
+      <div class="cd-chips">${chip(l.length)}</div><details><summary>Ver puestos</summary>${codigos(l)}</details></div>`).join('');
 }
 
 /** Grafico de lineas en SVG: eje de tiempo real, etiquetas al final de cada linea y tooltip con cruz. */
@@ -301,7 +296,7 @@ function graficoLineas(el: HTMLElement, s: Foto[], ids: IdEstado[]) {
 
 function pintarRubros() {
   const filas = porRubro(carga.puestos);
-  const orden: IdEstado[] = ['vendidos', 'separados', 'bloqueados', 'disponibles'];
+  const orden: IdEstado[] = ['vendidos', 'bloqueados', 'disponibles'];
   const usados = orden.filter(id => filas.some(f => f[id] > 0));
   $('rubro-leyenda').innerHTML = usados.map(id => `<span><i style="background:${COLOR[id]}"></i>${ESTADOS.find(e => e.id === id)!.label}</span>`).join('');
   $('rubro-nota').textContent = `${filas.length} rubros · ordenados por cantidad de puestos`;
@@ -313,7 +308,7 @@ function pintarRubros() {
 }
 
 // ------------------------------------------------------------------ conciliacion
-const ESTADO_TXT: Record<string, string> = { vendido: 'vendido', disponible: 'disponible', separado: 'separado', bloqueado: 'bloqueado', eliminado: 'eliminado' };
+const ESTADO_TXT: Record<string, string> = { vendido: 'ocupado', disponible: 'disponible', separado: 'ocupado', bloqueado: 'bloqueado', eliminado: 'eliminado' };
 const codigos = (l: string[]) => `<div class="codigos">${l.map(c => `<span>${esc(c)}</span>`).join('')}</div>`;
 
 /** Cada revision: que se compara, el resultado (verde si coincide) y que hacer, con los puestos al desplegar. */
@@ -346,14 +341,14 @@ function pintarConciliacion() {
       'Si la tabla es más nueva, actualizar el plano. Si el plano es más nuevo, subir la tabla del día.',
       [...porPar].map(([k, l]) => `<div class="cd-tipo"><span>${esc(k)}</span>${codigos(l)}</div>`).join(''))
       : revision('Tabla de Johana y plano', 'Se verá cuando se carguen las tablas de Johana.', '—', true, '')) +
-    revision('Vendidos del plano con ficha en la matriz',
-      'Cuántos puestos vendidos en el plano ya están asignados a un socio o comprador en la matriz.',
+    revision('Ocupados del plano con ficha en la matriz',
+      'Cuántos puestos ocupados en el plano ya están asignados a un socio o comprador en la matriz.',
       `<b>${num(conFicha)}</b> de ${num(vendidos)} <small>(${pctFicha}%)</small><span class="cc-barra"><i style="width:${pctFicha}%"></i></span>`, !pm.vendidos_sin_asignar.length,
       `Faltan <b>${num(pm.vendidos_sin_asignar.length)}</b> fichas por registrar en la matriz.`, codigos(pm.vendidos_sin_asignar)) +
-    revision('Locales de la matriz que el plano no marca vendidos',
-      'Locales asignados en una ficha cuyo puesto en el plano figura disponible, bloqueado o separado.',
+    revision('Locales de la matriz que el plano no marca ocupados',
+      'Locales asignados en una ficha cuyo puesto en el plano figura disponible o bloqueado.',
       `<b>${num(pm.asignados_no_vendidos.length)}</b> de ${num(pm.locales_matriz)} locales`, !pm.asignados_no_vendidos.length,
-      'Marcar el puesto como vendido en el plano o corregir el local en la ficha.',
+      'Marcar el puesto como ocupado en el plano o corregir el local en la ficha.',
       `<div class="codigos">${pm.asignados_no_vendidos.map(x => `<span>${esc(x.codigo)} <small>${esc(ESTADO_TXT[x.estado] ?? x.estado)}</small></span>`).join('')}</div>`) +
     revision('Puestos asignados a dos fichas',
       'Un puesto debería estar en una sola ficha de la matriz.',
@@ -467,8 +462,8 @@ $('fuente-graf').addEventListener('click', e => {
 });
 $('btn-tabla').addEventListener('click', () => { verTabla = !verTabla; pintarOcupacion(); });
 $('btn-csv').addEventListener('click', () => {
-  const filas = [['Fecha', ...ESTADOS.map(e => e.label), 'Total', '% ocupado'],
-    ...serieActual().map(f => [f.fecha, ...ESTADOS.map(e => f[e.id]), f.total, ocupacion(f)])];
+  const filas = [['Fecha', ...VISIBLES.map(e => e.label), 'Total', '% ocupado'],
+    ...serieActual().map(f => [f.fecha, ...VISIBLES.map(e => f[e.id]), f.total, ocupacion(f)])];
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob(['﻿' + aCSV(filas)], { type: 'text/csv;charset=utf-8' }));
   a.download = `ocupabilidad_${fuente === 'tablas' ? 'tablas_johana' : 'plano'}_${hoy}.csv`; a.click();
