@@ -176,3 +176,69 @@ export function cobradoPorMes(socios: Socio[], meses = 6, ahoraISO = new Date().
   }
   return lista.map(mes => ({ mes, monto: r2(acc.get(mes)!.monto), pagos: acc.get(mes)!.pagos }));
 }
+
+// ------------------------------------------------------------------ tablas de Johana y conciliacion
+/** Numero del puesto: 'A- 291', 'V-291' y 'A-291' son el mismo puesto (hubo cambios de prefijo). */
+export const numeroPuesto = (codigo: string) => Number(/(\d+)\s*$/.exec(codigo)?.[1] ?? NaN);
+
+export type TipoCambio = 'vendido' | 'liberado' | 'separado' | 'bloqueado' | 'desbloqueado' | 'eliminado' | 'restaurado' | 'cambio_titular';
+export type CambioTabla = { fecha: string; codigo: string; tipo: TipoCambio };
+export const TIPOS_CAMBIO: { id: TipoCambio; label: string }[] = [
+  { id: 'vendido', label: 'Vendidos' }, { id: 'liberado', label: 'Liberados' }, { id: 'cambio_titular', label: 'Cambio de titular' },
+  { id: 'bloqueado', label: 'Bloqueados' }, { id: 'desbloqueado', label: 'Desbloqueados' }, { id: 'separado', label: 'Separados' },
+  { id: 'eliminado', label: 'Eliminados' }, { id: 'restaurado', label: 'Restaurados' },
+];
+
+export type FilaCambios = { fecha: string; por_tipo: Partial<Record<TipoCambio, string[]>>; total: number };
+/** Cambios agrupados por fecha (la mas reciente primero), desde `desde` si se indica. */
+export function cambiosPorFecha(cambios: CambioTabla[], desde: string | null = null): FilaCambios[] {
+  const m = new Map<string, FilaCambios>();
+  for (const c of cambios) {
+    if (desde && c.fecha < desde) continue;
+    const f = m.get(c.fecha) ?? { fecha: c.fecha, por_tipo: {}, total: 0 };
+    (f.por_tipo[c.tipo] ??= []).push(c.codigo);
+    f.total++;
+    m.set(c.fecha, f);
+  }
+  return [...m.values()].sort((a, b) => b.fecha.localeCompare(a.fecha));
+}
+
+export type Diferencia = { codigo: string; tabla: string; plano: string };
+export type ConcTablaPlano = { coinciden: number; diferencias: Diferencia[] };
+/**
+ * Ultima tabla de Johana contra el plano (app), puesto por puesto (por numero).
+ * Un puesto ELIMINADO en la tabla que no existe en el plano coincide; si existe en el plano, es diferencia.
+ */
+export function conciliarTablaPlano(tabla: { codigo: string; estado: string }[], plano: Pick<PuestoRef, 'codigo' | 'estado'>[]): ConcTablaPlano {
+  const t = new Map(tabla.map(x => [numeroPuesto(x.codigo), x]));
+  const p = new Map(plano.map(x => [numeroPuesto(x.codigo), x]));
+  const nums = [...new Set([...t.keys(), ...p.keys()])].filter(n => !Number.isNaN(n)).sort((a, b) => a - b);
+  let coinciden = 0;
+  const diferencias: Diferencia[] = [];
+  for (const n of nums) {
+    const et = t.get(n)?.estado ?? 'no está', ep = p.get(n)?.estado ?? 'no está';
+    if (et === ep || (et === 'eliminado' && ep === 'no está')) { coinciden++; continue; }
+    diferencias.push({ codigo: p.get(n)?.codigo ?? t.get(n)!.codigo, tabla: et, plano: ep });
+  }
+  return { coinciden, diferencias };
+}
+
+export type ConcPlanoMatriz = {
+  locales_matriz: number;
+  asignados_no_vendidos: { codigo: string; estado: string }[]; // en la matriz, pero en el plano no figura vendido
+  vendidos_sin_asignar: string[];                             // vendido en el plano, sin socio/comprador en la matriz
+  asignados_dos_veces: string[];                              // el mismo puesto en dos fichas de la matriz
+};
+export function conciliarPlanoMatriz(puestos: Pick<PuestoRef, 'codigo' | 'estado'>[], socios: Pick<Socio, 'locales'>[]): ConcPlanoMatriz {
+  const veces = new Map<string, number>();
+  for (const s of socios) for (const l of s.locales) veces.set(l.codigo, (veces.get(l.codigo) ?? 0) + 1);
+  const estado = new Map(puestos.map(p => [p.codigo, p.estado]));
+  const orden = (a: string, b: string) => numeroPuesto(a) - numeroPuesto(b);
+  return {
+    locales_matriz: [...veces.values()].reduce((a, n) => a + n, 0),
+    asignados_no_vendidos: [...veces.keys()].filter(c => estado.get(c) !== 'vendido').sort(orden)
+      .map(codigo => ({ codigo, estado: estado.get(codigo) ?? 'no está en el plano' })),
+    vendidos_sin_asignar: puestos.filter(p => p.estado === 'vendido' && !veces.has(p.codigo)).map(p => p.codigo).sort(orden),
+    asignados_dos_veces: [...veces].filter(([, n]) => n > 1).map(([c]) => c).sort(orden),
+  };
+}

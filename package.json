@@ -19,6 +19,7 @@
     "docx-preview": "0.4.1",
     "docxtemplater": "3.71.1",
     "pizzip": "3.3.0",
+    "read-excel-file": "9.3.32",
     "tailwindcss": "^3.4.16"
   },
   "devDependencies": {

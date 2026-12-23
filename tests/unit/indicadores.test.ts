@@ -96,3 +96,36 @@ test('ventas: personas por tipo, valor pactado e inventario por vender', () => {
   assert.equal(v.valor_lista_disponible, 66000);
   assert.equal(v.locales_asignados, 2);
 });
+
+test('conciliacion tabla de Johana vs plano: por numero de puesto, eliminado ausente coincide', async () => {
+  const { conciliarTablaPlano } = await import('../../src/lib/indicadores/calculo');
+  const r = conciliarTablaPlano(
+    [{ codigo: 'A-1', estado: 'vendido' }, { codigo: 'V-291', estado: 'disponible' }, { codigo: 'A-5', estado: 'eliminado' }, { codigo: 'A-7', estado: 'bloqueado' }],
+    [{ codigo: 'A-1', estado: 'vendido' }, { codigo: 'A-291', estado: 'vendido' }, { codigo: 'A-7', estado: 'disponible' }, { codigo: 'A-9', estado: 'disponible' }],
+  );
+  assert.equal(r.coinciden, 2); // A-1 y A-5 (eliminado, no esta en el plano)
+  assert.deepEqual(r.diferencias, [
+    { codigo: 'A-7', tabla: 'bloqueado', plano: 'disponible' },
+    { codigo: 'A-9', tabla: 'no está', plano: 'disponible' },
+    { codigo: 'A-291', tabla: 'disponible', plano: 'vendido' },
+  ]);
+});
+
+test('conciliacion plano vs matriz y cambios por fecha', async () => {
+  const { conciliarPlanoMatriz, cambiosPorFecha } = await import('../../src/lib/indicadores/calculo');
+  const loc = (codigo: string) => ({ orden: 1, codigo, area: 9, coeficiente: null, rubro: null, ubicacion: null, precio: 1 });
+  const r = conciliarPlanoMatriz(
+    [{ codigo: 'A-1', estado: 'vendido' }, { codigo: 'A-2', estado: 'vendido' }, { codigo: 'A-3', estado: 'disponible' }],
+    [{ locales: [loc('A-1'), loc('A-3')] }, { locales: [loc('A-1')] }],
+  );
+  assert.equal(r.locales_matriz, 3);
+  assert.deepEqual(r.asignados_no_vendidos, [{ codigo: 'A-3', estado: 'disponible' }]);
+  assert.deepEqual(r.vendidos_sin_asignar, ['A-2']);
+  assert.deepEqual(r.asignados_dos_veces, ['A-1']);
+  const c = cambiosPorFecha([
+    { fecha: '2026-12-11', codigo: 'A-147', tipo: 'cambio_titular' }, { fecha: '2026-12-17', codigo: 'A-8', tipo: 'cambio_titular' },
+    { fecha: '2026-12-17', codigo: 'A-30', tipo: 'bloqueado' }, { fecha: '2026-11-28', codigo: 'A-563', tipo: 'liberado' },
+  ], '2026-12-01');
+  assert.deepEqual(c.map(f => [f.fecha, f.total]), [['2026-12-17', 2], ['2026-12-11', 1]]);
+  assert.deepEqual(c[0].por_tipo, { cambio_titular: ['A-8'], bloqueado: ['A-30'] });
+});
