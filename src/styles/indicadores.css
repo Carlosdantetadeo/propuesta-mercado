@@ -144,3 +144,9 @@
   .cambio-dia{grid-template-columns:1fr}
   .cc-fila{grid-template-columns:1fr}
 }
+
+.lib-total{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:4px 2px 10px;border-bottom:1px solid var(--line2);font-size:13px}
+.ind-tabla tr.total td{font-weight:700;background:#f6f8f4}
+.ind-dos{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-top:14px}
+.ind-dos>.ind-card{margin-top:0}
+@media(max-width:860px){.ind-dos{grid-template-columns:1fr}}

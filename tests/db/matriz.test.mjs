@@ -60,6 +60,7 @@ before(async () => {
   await db.exec(await readFile('supabase/migrations/202612230001_indicadores_ocupacion.sql', 'utf8'));
   await db.exec(await readFile('supabase/migrations/202612230002_ocupacion_tablas_johana.sql', 'utf8'));
   await db.exec(await readFile('supabase/migrations/202612230003_subir_tabla_mercado.sql', 'utf8'));
+  await db.exec(await readFile('supabase/migrations/202612230004_indicadores_liberaciones.sql', 'utf8'));
   U.lector = '40000000-0000-4000-8000-000000000004';
   for (const [k, uid] of Object.entries(U)) {
     await db.query('insert into auth.users values($1)', [uid]);
@@ -523,4 +524,15 @@ test('subir tabla de mercado: solo con permiso, conteos de la base, no se guarda
   await rejects(guardar('lector', '2026-12-23', [...filas.slice(0, 1027), fila(5, 'vendido')]), /repetidos/);
   // el mismo dia se puede volver a guardar (reemplaza)
   assert.equal((await guardar('lector', '2026-12-23')).rows[0].r.vendidos, 581);
+});
+
+test('liberaciones del plano: vendido o separado a disponible, sin datos del ocupante, solo la cuenta habilitada', async () => {
+  await db.query("insert into puestos(codigo,area,estado) values ('L-501',9,'vendido'),('L-502',9,'separado')"); await db.query("insert into puestos(codigo,area,estado,motivo_bloqueo) values ('L-503',9,'bloqueado','prueba')");
+  await db.query("update puestos set estado='disponible' where codigo in ('L-501','L-502','L-503')");
+  await db.query('update perfiles set ver_indicadores=false where id=$1', [U.editor]);
+  await rejects(as('editor', 'select indicadores_liberaciones() r'), /no tiene acceso/);
+  await db.query('update perfiles set ver_indicadores=true where id=$1', [U.lector]);
+  const r = (await as('lector', 'select indicadores_liberaciones() r', [], false)).rows[0].r.filter(x => x.codigo.startsWith('L-'));
+  assert.deepEqual(r.map(x => [x.codigo, x.antes]), [['L-501', 'vendido'], ['L-502', 'separado']]);
+  assert.deepEqual(Object.keys(r[0]).sort(), ['antes', 'codigo', 'fecha']);
 });

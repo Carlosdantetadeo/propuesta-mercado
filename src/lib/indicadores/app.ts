@@ -6,7 +6,7 @@ import { supabase } from '../supabase';
 import { DemoRepo, pagoDesdeFila, socioDesdeVista, numParams, type PuestoRef } from '../matriz/repo';
 import type { Parametros, Socio } from '../matriz/calculo';
 import { diaLima } from '../documentos/datos';
-import { aCSV } from '../matriz/reportes';
+import { aCSV, reporteCobranza, reporteCronograma, reporteResumen } from '../matriz/reportes';
 import {
   cambiosPorFecha, cobradoPorMes, cobranza, conciliarPlanoMatriz, conciliarTablaPlano, contar, ESTADOS, firmas, inicioMes,
   ocupacion, pct, porRubro, restarDias, serie, TIPOS_CAMBIO, variacion, ventas,
@@ -38,6 +38,7 @@ let historial: Foto[] = [];          // fotos diarias del plano (ocupacion_diari
 let tablas: (Foto & { archivo?: string })[] = [];   // una por tabla de Johana
 let tablaPuestos: { codigo: string; estado: string }[] = []; // estado por puesto en la ultima tabla
 let cambios: CambioTabla[] = [];
+let liberaciones: { fecha: string; codigo: string; antes: string }[] | null = []; // null: falta la migracion 0004
 let titularidadesMes = 0;
 let rango: 'mes' | '30' | 'todo' = 'mes';
 let fuente: 'tablas' | 'plano' = 'tablas';
@@ -64,6 +65,10 @@ async function iniciar() {
       { fecha: '2026-12-21', codigo: 'D-101', tipo: 'cambio_titular' }, { fecha: '2026-12-21', codigo: 'D-102', tipo: 'cambio_titular' },
       { fecha: '2026-12-17', codigo: 'D-300', tipo: 'bloqueado' }, { fecha: '2026-12-11', codigo: 'D-147', tipo: 'vendido' },
     ];
+    liberaciones = [
+      { fecha: '2026-12-22', codigo: 'D-12', antes: 'vendido' }, { fecha: '2026-12-22', codigo: 'D-40', antes: 'vendido' },
+      { fecha: '2026-12-22', codigo: 'D-77', antes: 'separado' }, { fecha: '2026-12-18', codigo: 'D-210', antes: 'vendido' },
+    ];
     return pintarTodo('Demostración');
   }
   const { data } = await supabase.auth.getSession();
@@ -81,8 +86,9 @@ async function entrar() {
   show('link-puestos', perfil.rol === 'admin');
   sb.from('perfiles').select('subir_tablas').eq('id', uid!).maybeSingle().then(({ data: t }) => show('link-tablas', !!(t as any)?.subir_tablas));
   try {
-    const [d, h] = await Promise.all([
+    const [d, lib, h] = await Promise.all([
       sb.rpc('indicadores_datos'),
+      sb.rpc('indicadores_liberaciones'),
       sb.from('ocupacion_diaria').select('fecha,total,vendidos,disponibles,separados,bloqueados,origen').order('fecha'),
     ]);
     if (d.error) throw new Error(d.error.code === '42501' ? 'Tu cuenta no tiene acceso al tablero de indicadores.' : d.error.message);
@@ -105,6 +111,7 @@ async function entrar() {
     tablaPuestos = r.tabla_puestos || [];
     cambios = r.cambios || [];
     titularidadesMes = Number(r.titularidades_mes) || 0;
+    liberaciones = lib.error ? null : ((lib.data as any) || []);
     pintarTodo(perfil.nombre || 'Indicadores');
   } catch (e: any) {
     const msg = String(e?.message || e);
@@ -128,6 +135,7 @@ function pintarTodo(nombre: string) {
   pintarHoyPlano();
   pintarOcupacion();
   pintarCambios();
+  pintarLiberaciones();
   pintarRubros();
   pintarConciliacion();
   pintarVentas();
@@ -208,6 +216,29 @@ function pintarCambios() {
     return `<div class="cambio-dia"><div class="cd-fecha">Tabla del <b>${fCorta(f.fecha)}</b></div><div class="cd-chips">${chips}</div>
       <details><summary>Ver puestos</summary>${det}</details></div>`;
   }).join('');
+}
+
+/** Puestos liberados en el plano (auditoria): un renglon por dia, en el periodo elegido. */
+function pintarLiberaciones() {
+  const el = $('oc-liberados');
+  $('lib-nota').textContent = rango === 'todo' ? 'todo el historial' : rango === 'mes' ? 'este mes' : 'últimos 30 días';
+  if (liberaciones === null) { el.innerHTML = '<div class="empty">Falta aplicar en Supabase la migración 202612230004_indicadores_liberaciones.sql.</div>'; return; }
+  const desde = desdeRango();
+  const dias = new Map<string, { vendido: string[]; separado: string[] }>();
+  for (const l of liberaciones) {
+    if (desde && l.fecha < desde) continue;
+    const d = dias.get(l.fecha) ?? { vendido: [], separado: [] };
+    (l.antes === 'vendido' ? d.vendido : d.separado).push(l.codigo);
+    dias.set(l.fecha, d);
+  }
+  if (!dias.size) { el.innerHTML = '<div class="empty">No se liberó ningún puesto en este periodo.</div>'; return; }
+  const totV = [...dias.values()].reduce((a, d) => a + d.vendido.length, 0);
+  const totS = [...dias.values()].reduce((a, d) => a + d.separado.length, 0);
+  const chip = (n: number, color: string, uno: string, varios: string) => n ? `<span class="chip-cambio"><i style="background:${color}"></i><b>${num(n)}</b> ${n === 1 ? uno : varios}</span>` : '';
+  el.innerHTML = `<div class="lib-total">${chip(totV, '#ea7a1f', 'puesto vendido liberado', 'puestos vendidos liberados')}${chip(totS, '#d4a017', 'separación liberada', 'separaciones liberadas')}<span class="faint">en total</span></div>` +
+    [...dias].sort(([a], [b]) => b.localeCompare(a)).map(([f, d]) => `<div class="cambio-dia"><div class="cd-fecha"><b>${fCorta(f)}</b></div>
+      <div class="cd-chips">${chip(d.vendido.length, '#ea7a1f', 'puesto vendido liberado', 'puestos vendidos liberados')}${chip(d.separado.length, '#d4a017', 'separación liberada', 'separaciones liberadas')}</div>
+      <details><summary>Ver puestos</summary>${d.vendido.length ? `<div class="cd-tipo"><span>Estaban vendidos</span>${codigos(d.vendido)}</div>` : ''}${d.separado.length ? `<div class="cd-tipo"><span>Estaban separados</span>${codigos(d.separado)}</div>` : ''}</details></div>`).join('');
 }
 
 /** Grafico de lineas en SVG: eje de tiempo real, etiquetas al final de cada linea y tooltip con cruz. */
@@ -346,6 +377,14 @@ function pintarVentas() {
     stat(usd(v.valor_lista_disponible), 'Por vender (precio de lista)', `${num(contar(carga.puestos).disponibles)} puestos disponibles`) +
     stat(titularidadesMes < 0 ? '—' : num(titularidadesMes), 'Cambios de titular', 'en este mes') +
     stat(num(v.con_datos_faltantes), 'Con datos faltantes', 'no pueden imprimir algún documento', v.con_datos_faltantes ? 'alerta' : '');
+  // Resumen por categoria: el mismo calculo del reporte "Resumen por categoria" de la matriz
+  const rep = reporteResumen(carga.socios, carga.params, `${hoy}T12:00:00-05:00`).slice(1).filter(f => f.length > 10);
+  const n = (x: unknown) => Number(x) || 0;
+  $('ve-categorias').innerHTML = !rep.length ? '<div class="empty">Todavía no hay socios en la matriz.</div>' :
+    `<table><thead><tr><th>Categoría</th><th class="num">Personas</th><th class="num">Locales</th><th class="num">Vendido</th><th class="num">Cobrado</th><th class="num">Saldo por cobrar</th><th class="num">Cuotas atrasadas</th><th class="num">En cuotas / contado</th><th class="num">Contrato firmado</th><th class="num">Con pendientes</th></tr></thead><tbody>` +
+    rep.map(f => `<tr class="${f[0] === 'TOTAL' ? 'total' : ''}"><td>${esc(f[0])}</td><td class="num">${num(n(f[1]))}</td><td class="num">${num(n(f[2]))}</td>
+      <td class="num">${usd(n(f[5]))}</td><td class="num">${usd(n(f[13]))}</td><td class="num">${usd(n(f[14]))}</td><td class="num">${n(f[15]) ? usd(n(f[15])) : '<span class="faint">—</span>'}</td>
+      <td class="num">${num(n(f[16]))} / ${num(n(f[17]))}</td><td class="num">${num(n(f[18]))}</td><td class="num">${num(n(f[19]))}</td></tr>`).join('') + '</tbody></table>';
 }
 
 function pintarFirmas() {
@@ -353,6 +392,7 @@ function pintarFirmas() {
   $('fi-titular').innerHTML = `<b>${f.avance}%</b> ya firmó su contrato: ${num(f.contratos_firmados)} de ${num(f.total)} socios y compradores.`;
   $('fi-stats').innerHTML =
     stat(num(f.contratos_firmados), 'Contratos firmados', `${f.avance}% del total`) +
+    stat(num(carga.socios.filter(s => s.firmas.anexo_firmado).length), 'Anexo I firmado', `de ${num(f.total)} personas`) +
     stat(num(f.total - f.contratos_firmados), 'Por firmar') +
     stat(num(f.citas_7_dias), 'Citas próximos 7 días', 'sin contrato firmado aún') +
     stat(num(f.citas_pasadas), 'Citas pasadas sin firma', 'reprogramar o marcar firmado', f.citas_pasadas ? 'alerta' : '');
@@ -376,6 +416,28 @@ function pintarCobranza() {
     stat(usd(c.segundo_vencido.monto), '2.º pago vencido', `${num(c.segundo_vencido.personas)} personas`, c.segundo_vencido.personas ? 'alerta' : '') +
     stat(usd(c.firma_pendiente.monto), 'Pago a la firma pendiente', `${num(c.firma_pendiente.personas)} con contrato firmado`, c.firma_pendiente.personas ? 'alerta' : '');
   graficoBarras($('co-meses'), cobradoPorMes(carga.socios, 6, `${hoy}T12:00:00-05:00`));
+
+  // Situacion de cobro de cada persona (misma regla del reporte "Cobranza" de la matriz)
+  const filas = reporteCobranza(carga.socios, carga.params, `${hoy}T12:00:00-05:00`).slice(1).filter(f => f.length > 20);
+  const orden = ['Cuotas atrasadas', '2.º pago vencido', 'Falta el pago a la firma', 'Falta el pago final', '2.º pago vence en 30 días o menos', 'Sin fecha de firma', 'Al día', 'Pagado completo'];
+  const alertas = new Set(orden.slice(0, 4));
+  const cuenta = orden.map(s => ({ s, n: filas.filter(f => f[f.length - 1] === s).length })).filter(x => x.n);
+  const max = Math.max(1, ...cuenta.map(x => x.n));
+  $('co-situacion').innerHTML = !cuenta.length ? '<div class="empty">Todavía no hay socios en la matriz.</div>' : cuenta.map(x => `<div class="etapa-fila">
+      <span class="e-nom">${esc(x.s)}</span>
+      <span class="e-barra"><i style="width:${(100 * x.n) / max}%;${alertas.has(x.s) ? 'background:#c2410c' : ''}"></i></span>
+      <span class="e-n"><b>${num(x.n)}</b> <small>${pct(x.n, filas.length)}%</small></span>
+    </div>`).join('');
+
+  // Cuotas que se esperan cobrar: los proximos 6 meses que tienen cuotas (cronograma de todos)
+  const ym = hoy.slice(0, 7);
+  const cron = reporteCronograma(carga.socios, carga.params).slice(1).filter(f => typeof f[0] === 'string' && /^\d{2}\/\d{4}$/.test(f[0] as string))
+    .map(f => ({ mes: `${(f[0] as string).slice(3)}-${(f[0] as string).slice(0, 2)}`, personas: Number(f[1]) || 0, monto: Number(f[2]) || 0 }))
+    .filter(x => x.mes >= ym).slice(0, 6);
+  $('co-esperado').innerHTML = !cron.length ? '<div class="empty">No hay cuotas programadas (faltan número de cuotas o fecha de inicio en las fichas).</div>' :
+    `<table><thead><tr><th>Mes</th><th class="num">Personas que pagan</th><th class="num">Cuotas esperadas</th></tr></thead><tbody>` +
+    cron.map(x => `<tr><td>${fMes(x.mes)}</td><td class="num">${num(x.personas)}</td><td class="num">${usd(x.monto)}</td></tr>`).join('') +
+    `<tr class="total"><td>Total</td><td></td><td class="num">${usd(cron.reduce((a, x) => a + x.monto, 0))}</td></tr></tbody></table>`;
 }
 
 function graficoBarras(el: HTMLElement, datos: { mes: string; monto: number; pagos: number }[]) {
@@ -394,7 +456,7 @@ $('rango').addEventListener('click', e => {
   if (!b) return;
   rango = b.dataset.r as typeof rango;
   document.querySelectorAll('#rango button').forEach(x => x.classList.toggle('on', x === b));
-  pintarOcupacion(); pintarCambios();
+  pintarOcupacion(); pintarCambios(); pintarLiberaciones();
 });
 $('fuente-graf').addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-f]');

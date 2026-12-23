@@ -85,6 +85,12 @@ import '../../styles/indicadores.css';
       </div>
 
       <div class="ind-card">
+        <div class="ind-card-cab"><h3>Puestos liberados en el plano</h3><span class="faint" id="lib-nota"></span></div>
+        <div id="oc-liberados" class="cambios-lista"></div>
+        <p class="fuente"><b>Fuente:</b> historial de cambios del plano de la app: puestos que estaban vendidos o separados y pasaron a disponible ("Liberar puesto").</p>
+      </div>
+
+      <div class="ind-card">
         <div class="ind-card-cab"><h3>Ocupabilidad por rubro</h3><span class="faint" id="rubro-nota"></span></div>
         <div class="leyenda" id="rubro-leyenda"></div>
         <div id="oc-rubros" class="rubros"></div>
@@ -103,6 +109,11 @@ import '../../styles/indicadores.css';
       <div class="ind-cab"><h2>Socios y ventas</h2></div>
       <p class="fuente"><b>Fuente:</b> matriz de socios (fichas, locales asignados y precios pactados). "Por vender" usa el precio de lista de los puestos disponibles del plano.</p>
       <div class="stats" id="ve-stats"></div>
+      <div class="ind-card">
+        <h3>Resumen por categoría</h3>
+        <div class="tablewrap ind-tabla" id="ve-categorias"></div>
+        <p class="fuente"><b>Fuente:</b> matriz de socios — el mismo cálculo del reporte "Resumen por categoría". Cobrado = pago anticipado + pagos registrados.</p>
+      </div>
     </section>
 
     <!-- FIRMAS -->
@@ -119,6 +130,12 @@ import '../../styles/indicadores.css';
       <p class="fuente"><b>Fuente:</b> matriz de socios — montos de cada ficha, cronograma calculado con el simulador (TEA, desgravamen y portes) y pagos registrados. Un pago que no se registró aparece como deuda.</p>
       <div class="avance"><div class="ratio"><i id="co-barra"></i></div><span class="ratio-pct" id="co-pct"></span></div>
       <div class="stats" id="co-stats"></div>
+      <div class="ind-dos">
+        <div class="ind-card"><h3>Situación de cobro <span class="faint">(personas)</span></h3><div id="co-situacion" class="embudo"></div>
+          <p class="fuente">Misma regla del reporte "Cobranza" de la matriz. En rojo: lo que ya está vencido o pendiente.</p></div>
+        <div class="ind-card"><h3>Cuotas esperadas <span class="faint">(próximos 6 meses con cuotas)</span></h3><div class="tablewrap ind-tabla" id="co-esperado"></div>
+          <p class="fuente">Suma de los cronogramas de todos (solo cuotas mensuales).</p></div>
+      </div>
       <div class="ind-card">
         <h3>Pagos registrados por mes <span class="faint">(últimos 6 meses)</span></h3>
         <div class="grafico barras" id="co-meses" role="img" aria-label="Gráfico de pagos registrados por mes"></div>
