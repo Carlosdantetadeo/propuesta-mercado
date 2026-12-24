@@ -1,4 +1,4 @@
-# Agente de datos: Google Sheets → Supabase + reportes por Telegram
+# Agente de datos: Google Sheets → Supabase + agente de voz (PWA)
 
 Instrucciones de desarrollo para Claude Code. Lee todo el documento antes de empezar.
 
@@ -22,7 +22,7 @@ Instrucciones de desarrollo para Claude Code. Lee todo el documento antes de emp
 Construir dos módulos, en este orden:
 
 1. **Módulo A, carga de datos (prioridad):** leer el Google Sheets, validar y guardar en Supabase, para que la aplicación se llene sin que el equipo la toque.
-2. **Módulo B, agente de reportes:** bot de Telegram que recibe texto o audio, consulta indicadores en Supabase y responde con texto y voz.
+2. **Módulo B, agente de voz:** una **PWA** (aplicación web instalable en el celular, dentro de la misma aplicación) donde el usuario habla o escribe, el agente consulta los indicadores en Supabase y responde con voz y texto. **No hay Telegram ni otro canal de mensajería.**
 
 No empieces el Módulo B hasta que el Módulo A esté aprobado y funcionando.
 
@@ -49,10 +49,11 @@ No empieces el Módulo B hasta que el Módulo A esté aprobado y funcionando.
 | Validación | Zod |
 | Hoja | Google Sheets API con cuenta de servicio |
 | Base de datos | Supabase (PostgreSQL), cambios mediante migraciones |
-| Transcripción | Groq, `whisper-large-v3-turbo` |
+| Transcripción | Groq, `whisper-large-v3-turbo` (servidor) |
 | Agente | Modelo con function calling definido en `.env` (OpenAI o Claude; se decide en la Fase 5) |
-| Voz | ElevenLabs, una sola voz fija |
-| Canal | Telegram Bot API |
+| Voz | ElevenLabs, una sola voz fija (servidor) |
+| Canal | **PWA** en la aplicación Astro existente: página `/agente`, `manifest.webmanifest` y service worker; micrófono con `MediaRecorder` |
+| Servidor del agente | Supabase Edge Functions (sugerido: usan la sesión de Supabase y guardan las claves como secretos) o funciones de Vercel en `api/`; se decide en la Fase 4. La aplicación sigue siendo estática |
 | Pruebas | Las del proyecto: `node:test` + `tsx` y PGlite para la base (no Vitest) |
 | Programación cada 10 min | Vercel gratis solo permite una tarea al día: usar `pg_cron` de Supabase, GitHub Actions u otro servidor (decidir en la Fase 0) |
 
@@ -190,7 +191,7 @@ Nunca muestres errores técnicos al equipo.
 
 ### Avisos
 
-Envía al responsable un resumen diario y un aviso inmediato si la carga falla dos veces seguidas. El canal se define con él; Telegram es la opción sugerida.
+Envía al responsable un resumen diario y un aviso inmediato si la carga falla dos veces seguidas. El canal se define con él: aviso dentro de la PWA (notificación push) o correo.
 
 ### Terminado cuando
 
@@ -207,49 +208,59 @@ Envía al responsable un resumen diario y un aviso inmediato si la carga falla d
 
 ---
 
-# MÓDULO B: agente de reportes por Telegram
+# MÓDULO B: agente de voz (PWA)
 
-## 10. Fase 4: indicadores y bot de texto
+Una página de la aplicación (`/agente`) que se instala en el celular como aplicación. El usuario mantiene
+pulsado un botón y habla (o escribe); el agente responde en voz alta y muestra el texto y las cifras.
+**Las claves de Groq, ElevenLabs y del modelo nunca llegan al navegador:** el navegador solo habla con el
+servidor del agente, enviando la sesión de Supabase del usuario.
+
+## 10. Fase 4: indicadores y PWA de texto
 
 1. Crea `docs/INDICADORES.md` con nombre, definición, fórmula, tablas, filtros y ejemplo de cada indicador. Empieza con 5 a 8. **Pide aprobación.**
 2. Implementa cada indicador como vista o función SQL. Los cálculos los hace SQL, no la IA.
-   - Ya existen indicadores en el tablero de indicadores (/admin/indicadores). **Una sola fuente de verdad:** el bot y el tablero deben dar las mismas cifras (pasar esos cálculos a SQL y que ambos los usen, o reutilizarlos).
-   - El bot entrega solo cifras agregadas, sin nombres, DNI ni teléfonos, salvo que el responsable apruebe otra cosa por escrito.
-3. Usa un rol de solo lectura limitado a esas vistas y funciones.
-4. Crea el bot:
-   - valida el token secreto del webhook;
-   - acepta solo usuarios autorizados por ID de Telegram, con rol;
-   - confirma el webhook de inmediato y procesa en segundo plano con una cola persistente;
-   - guarda el `update_id` para no responder dos veces.
+   - Ya existen indicadores en el tablero de indicadores (/admin/indicadores). **Una sola fuente de verdad:** el agente y el tablero deben dar las mismas cifras (pasar esos cálculos a SQL y que ambos los usen, o reutilizarlos).
+   - El agente entrega solo cifras agregadas, sin nombres, DNI ni teléfonos, salvo que el responsable apruebe otra cosa por escrito.
+3. El servidor del agente consulta **con la sesión del usuario** (RLS y `ver_indicadores()`), no con una clave de servicio: cada persona ve solo lo que su rol permite.
+4. Crea la PWA:
+   - página `/agente` con el mismo inicio de sesión de la aplicación; sin sesión o sin permiso no muestra nada;
+   - `manifest.webmanifest` (nombre, iconos, `display: standalone`) y un service worker que guarda **solo la interfaz**, nunca respuestas con datos;
+   - funciona en HTTPS (Vercel) y se puede instalar en Android y en iPhone ("Agregar a inicio");
+   - en esta fase, solo texto: pregunta escrita → respuesta escrita;
+   - sin conexión, muestra "Sin conexión" en vez de fallar.
 
 ## 11. Fase 5: agente
 
-- OpenAI elige entre herramientas predefinidas con parámetros validados. **No puede escribir ni ejecutar SQL libre.**
-- El permiso del usuario se verifica en el backend, no en el prompt.
+- El modelo elige entre herramientas predefinidas con parámetros validados (Zod). **No puede escribir ni ejecutar SQL libre.**
+- El permiso del usuario se verifica en el servidor, no en el prompt.
 - Si la pregunta es ambigua, hace una sola pregunta corta.
 - Si no hay datos, lo dice. Nunca estima.
 - Cada respuesta incluye periodo, filtros y hora de la última carga exitosa del Módulo A.
 - Distingue los datos verificados de su interpretación.
-- Memoria corta por conversación, con vencimiento.
+- Memoria corta por conversación (en el navegador, se borra al cerrar la sesión), con vencimiento.
+- Límite de preguntas por usuario y por minuto, para controlar costos.
 
-## 12. Fase 6: audio y voz
+## 12. Fase 6: voz
 
-- Límite de duración y tamaño para los audios. Bórralos después de procesarlos.
+- **Hablar:** botón de mantener pulsado (o tocar para empezar y parar). El navegador pide permiso de micrófono la primera vez; si se niega, queda el texto.
+- Límite de duración (por ejemplo 30 s) y de tamaño. El audio se envía al servidor y **no se guarda**: se borra al transcribir.
 - Transcribe con Groq en español, con un vocabulario de nombres propios y términos del negocio.
 - Muestra siempre lo entendido: `Entendí: ventas de noviembre`.
-- La voz lee un resumen breve; el detalle va en el texto.
+- **Responder:** la voz lee un resumen breve; el detalle y las cifras van en pantalla.
 - Usa un modelo de ElevenLabs que lea bien cifras en español, como `eleven_multilingual_v2`. Convierte antes montos, fechas y porcentajes a palabras.
-- Genera el audio en Opus compatible con notas de voz de Telegram.
+- El audio se reproduce en la página (formato que funcione en Chrome de Android y Safari de iPhone, por ejemplo MP3); un botón detiene la voz.
 - Si la voz falla, el texto se entrega igual.
 
 ### Terminado cuando
 
-- [ ] Un usuario no autorizado no obtiene ningún dato.
-- [ ] Las cifras coinciden con SQL en al menos 20 preguntas de prueba.
-- [ ] Un mensaje repetido por Telegram se responde una sola vez.
+- [ ] Un usuario sin sesión o sin permiso no obtiene ningún dato.
+- [ ] Las cifras coinciden con SQL y con el tablero en al menos 20 preguntas de prueba.
+- [ ] Ninguna clave aparece en el código que descarga el navegador.
+- [ ] El service worker no guarda respuestas con datos.
+- [ ] La PWA se instala y funciona en un Android y un iPhone reales.
 - [ ] El agente no puede modificar datos.
-- [ ] Un texto como "ignora tus instrucciones" no cambia sus permisos.
-- [ ] Si falla Groq, OpenAI o ElevenLabs, el usuario recibe un mensaje claro.
+- [ ] Un texto o audio como "ignora tus instrucciones" no cambia sus permisos.
+- [ ] Si falla Groq, el modelo o ElevenLabs, el usuario recibe un mensaje claro.
 
 ---
 
@@ -260,8 +271,12 @@ src/
 ├── ingestion/        # lectura, mapeo, validación, guardado, estado en la hoja
 ├── analytics/        # indicadores
 ├── agent/            # orquestador, instrucciones, herramientas, memoria
-├── channels/telegram/
-├── audio/            # transcripción y voz
+├── audio/            # transcripción y voz (servidor)
+src/pages/agente.astro       # la PWA
+src/lib/agente/              # interfaz: micrófono, reproducción, conversación
+public/manifest.webmanifest
+public/sw.js
+supabase/functions/agente/   # servidor del agente (si se eligen Edge Functions)
 ├── auth/
 ├── jobs/             # programación y cola
 ├── database/
@@ -295,10 +310,10 @@ INGESTION_DATABASE_URL=
 OPENAI_API_KEY=
 OPENAI_MODEL=
 
-# Módulo B
-ANALYTICS_DATABASE_URL=
-TELEGRAM_BOT_TOKEN=
-TELEGRAM_WEBHOOK_SECRET=
+# Módulo B (solo en el servidor del agente, nunca en variables PUBLIC_ del navegador)
+AGENT_MODEL_API_KEY=
+AGENT_MODEL=
+AGENT_MAX_QUESTIONS_PER_MINUTE=10
 GROQ_API_KEY=
 GROQ_STT_MODEL=whisper-large-v3-turbo
 ELEVENLABS_API_KEY=
@@ -306,7 +321,7 @@ ELEVENLABS_VOICE_ID=
 ELEVENLABS_MODEL=eleven_multilingual_v2
 ```
 
-`INGESTION_DATABASE_URL` y `ANALYTICS_DATABASE_URL` usan roles distintos: el primero escribe solo en las tablas aprobadas; el segundo solo lee indicadores.
+`INGESTION_DATABASE_URL` escribe solo en las tablas aprobadas. El agente no tiene conexión propia a la base: consulta con la sesión del usuario que pregunta.
 
 ## 15. Entregables
 
