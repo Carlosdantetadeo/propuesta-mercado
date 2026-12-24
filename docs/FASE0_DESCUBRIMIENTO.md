@@ -125,8 +125,8 @@ Campos de la aplicación sin columna en la hoja: segundo titular (`cocomprador_n
 4. ¿Los **pagos** se cargan desde la hoja o se siguen registrando a mano en la matriz?
 5. ¿Los montos están todos en **dólares**?
 6. ¿Cómo distinguir una fila de socio de una de comprador si están en la misma hoja?
-7. Para avisos: ¿Telegram al responsable está bien?
-8. ¿El bot del Módulo B podrá dar nombres o solo cifras totales? (Recomendado: solo cifras.)
+7. Para avisos: ~~Telegram~~ descartado (2026-12-23); aviso dentro de la PWA o correo.
+8. ¿El agente de voz (PWA) del Módulo B podrá dar nombres o solo cifras totales? (Recomendado: solo cifras.)
 
 **Siguiente paso:** con la hoja y las respuestas, se completa `docs/MAPEO.md`. Hasta su aprobación no se
 programa la carga.
