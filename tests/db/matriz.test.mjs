@@ -61,6 +61,7 @@ before(async () => {
   await db.exec(await readFile('supabase/migrations/202612230002_ocupacion_tablas_johana.sql', 'utf8'));
   await db.exec(await readFile('supabase/migrations/202612230003_subir_tabla_mercado.sql', 'utf8'));
   await db.exec(await readFile('supabase/migrations/202612230004_indicadores_liberaciones.sql', 'utf8'));
+  await db.exec(await readFile('supabase/migrations/202612230005_carga_desde_hoja.sql', 'utf8'));
   U.lector = '40000000-0000-4000-8000-000000000004';
   for (const [k, uid] of Object.entries(U)) {
     await db.query('insert into auth.users values($1)', [uid]);
@@ -535,4 +536,42 @@ test('liberaciones del plano: vendido o separado a disponible, sin datos del ocu
   const r = (await as('lector', 'select indicadores_liberaciones() r', [], false)).rows[0].r.filter(x => x.codigo.startsWith('L-'));
   assert.deepEqual(r.map(x => [x.codigo, x.antes]), [['L-501', 'vendido'], ['L-502', 'separado']]);
   assert.deepEqual(Object.keys(r[0]).sort(), ['antes', 'codigo', 'fecha']);
+});
+
+// Ejecuta como la cuenta de la carga desde la hoja (sin sesion de usuario).
+const comoCarga = (sql, params = []) => db.transaction(async tx => {
+  await tx.exec('set local role carga_hoja');
+  return tx.query(sql, params);
+});
+
+test('carga desde hoja: escribe en la matriz con historial propio, no borra y su control no se expone', async () => {
+  const S3 = '50000000-0000-4000-8000-000000000903';
+  await db.exec("insert into puestos(codigo,area) values ('V-901',9)");
+  await comoCarga(`insert into socios(id,n_orden,tipo_socio,nombre,dni) values ('${S3}',900,'A','SOCIO DE CARGA','40000009')`);
+  await comoCarga(`update socios set rubro='FRUTAS' where id='${S3}'`);
+  await comoCarga(`insert into socio_firmas(socio_id,anexo_firmado) values ('${S3}',true)`);
+  await comoCarga(`insert into socio_locales(socio_id,orden,puesto_codigo,precio) values ('${S3}',1,'V-901',55000)`);
+  await comoCarga(`insert into socio_pagos(socio_id,fecha,concepto,monto,nota) values ('${S3}','2026-12-01','FIRMA',5500,'Carga desde hoja: PAGO 10%')`);
+  const { rows } = await db.query(`select tabla, accion, origen, actor_id from matriz_auditoria
+    where registro_id='${S3}' or despues->>'socio_id'='${S3}' order by id`);
+  assert.ok(rows.length >= 5);
+  assert.ok(rows.every(r => r.origen === 'Carga desde hoja' && r.actor_id === null));
+  // los cambios del editor siguen sin ese origen
+  await as('editor', `update socios set rubro='POLLO' where id='${S3}'`);
+  const ult = await db.query(`select origen, actor_id from matriz_auditoria where tabla='socios' order by id desc limit 1`);
+  assert.equal(ult.rows[0].origen, null);
+  assert.equal(ult.rows[0].actor_id, U.editor);
+  // nunca borra socios ni pagos, ni toca la configuracion
+  await rejects(comoCarga(`delete from socios where id='${S3}'`), /permission denied/);
+  await rejects(comoCarga(`delete from socio_pagos where socio_id='${S3}'`), /permission denied/);
+  await rejects(comoCarga(`update matriz_parametros set tea=0.5`), /permission denied/);
+  await rejects(comoCarga(`update puestos set estado='vendido'`), /permission denied/);
+  // el control de la carga no lo ve nadie de la aplicacion
+  await rejects(as('editor', 'select * from ingestion.sync_runs'), /permission denied/);
+  // una sola ejecucion en curso por hoja
+  await comoCarga(`insert into ingestion.sync_runs(hoja,modo) values ('SOCIOS','PRUEBA')`);
+  await rejects(comoCarga(`insert into ingestion.sync_runs(hoja,modo) values ('SOCIOS','PRUEBA')`), /duplicate|unique/);
+  await comoCarga(`insert into ingestion.sync_runs(hoja,modo) values ('COMPRADORES','PRUEBA')`);
+  const alias = await comoCarga(`select valor from ingestion.value_aliases where catalogo='tipo_comprador' and texto='INVERSIONISTA'`);
+  assert.equal(alias.rows[0].valor, 'INVERSOR');
 });
