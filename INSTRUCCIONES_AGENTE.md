@@ -101,6 +101,8 @@ Si el proyecto existente ya usa otra herramienta equivalente, propón mantenerla
 
 ### Columnas técnicas en la hoja
 
+> **En este proyecto no se usan (2026-12-23):** las hojas son de solo lectura. Cada fila se reconoce por hoja + N° de orden y el estado de la carga se guarda en `ingestion.sync_rows`. Ver `supabase/migrations/202612230005_carga_desde_hoja.sql`.
+
 Agregar al final, con encabezado protegido y edición reservada a la cuenta de servicio:
 
 - `ID_SISTEMA`: UUID generado por el sistema.

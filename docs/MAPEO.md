@@ -80,7 +80,7 @@ hoja cambia un monto ya cargado, va a **Revisión** para anularlo y registrar el
 
 ## Tabla de mapeo
 
-Valores de "Si hay error": **Revisión** = la fila no se carga y queda marcada en `ESTADO_CARGA`;
+Valores de "Si hay error": **Revisión** = la fila no se carga y queda marcada en el control de la carga (`ingestion.sync_rows` / `sync_issues`; la hoja no se toca);
 **Aviso** = se carga lo demás y el campo queda vacío con su aviso.
 
 | Pestaña | Columna de la hoja | Tabla | Campo | Tipo | Obligatorio | Transformación | Validación | Si hay error |
