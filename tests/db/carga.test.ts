@@ -33,7 +33,9 @@ before(async () => {
     alter table storage.objects enable row level security;
     grant usage on schema storage to authenticated; grant select, insert on storage.objects to authenticated;`);
   const lista = (await readFile('tests/db/matriz.test.mjs', 'utf8')).match(/supabase\/migrations\/[\w.]+\.sql/g)!;
-  for (const m of new Set([...lista, 'supabase/migrations/202612240001_carga_real.sql'])) await pg.exec(await readFile(m, 'utf8'));
+  for (const m of new Set([...lista, 'supabase/migrations/202612240001_carga_real.sql', 'supabase/migrations/202612240002_carga_pagos.sql'])) await pg.exec(await readFile(m, 'utf8'));
+  // como en Supabase: la cuenta de la carga no puede usar el esquema auth
+  await pg.exec('revoke usage on schema auth from carga_hoja; revoke execute on function auth.uid() from carga_hoja;');
   await pg.exec(`insert into puestos(codigo,area) values ('A-1',9),('A-2',9),('A-3',9),('C-50',10);
     -- (la ubicacion no viene de la hoja: debe conservarse)
     insert into socios(n_orden,tipo_socio,nombre,dni,observaciones) values (1,'A','ROSA QUISPE LOPEZ','40000001','NOTA VIEJA'),(2,'B','LUIS CAMPOS VEGA','40000002',null);
