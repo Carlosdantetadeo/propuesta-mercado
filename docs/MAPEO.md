@@ -19,7 +19,7 @@
 9. **"LIMA - LIMA"** se guarda como **LIMA**.
 10. **La hoja manda** en los campos mapeados: en la matriz quedan de solo lectura (cambio de la aplicación que se mostrará y aprobará aparte).
 11. **Compradores, FIRMA DE CONTRATO**: es la fecha en que firmó → contrato firmado = sí, con esa fecha.
-12. **STATUS /PAGOS**: es el **monto de la separación**.
+12. **STATUS /PAGOS**: en **compradores** es el **monto de la separación**. En socios repite el pago anticipado: no se carga.
 
 ## Dos titulares en una celda (reglas fijas, sin IA)
 
@@ -108,7 +108,6 @@ Valores de "Si hay error": **Revisión** = la fila no se carga y queda marcada e
 | Socios | Z · MERCADO MAYORISTA | socios | mercado_actual | texto | No | quitar espacios | — | — |
 | Socios | AA · RUBRO | socios | rubro | texto | No | quitar espacios | — | — |
 | Socios | AB · FECHA | socios | fecha_registro | fecha | No | fecha de la celda; texto "9/28/2026" es mes/día | fecha posible | Aviso |
-| Socios | AC · STATUS /PAGOS | socios | separacion_monto | decimal USD | No | — | ≥ 0 | Aviso |
 | Socios | AD · TIPO DE COMPRADOR | socios | tipo_comprador | catálogo | Sí | — | COMERCIANTE / INVERSOR | Revisión |
 | Socios | AE–AV · NUMERACIÓN (LOCAL 1 a 6: código, m², coeficiente) | socio_locales | puesto_codigo, orden | texto | No | quitar espacios; "A795" → "A-795" | el puesto existe en el plano y no está en otra ficha | número sin letra ("135") o puesto inexistente → Revisión |
 | Socios | AF, AI, AL, AO, AR, AU · m² | — | — | — | — | **no se carga**: el área sale del inventario de puestos | se compara con el inventario | distinta → Aviso |
@@ -129,6 +128,7 @@ Valores de "Si hay error": **Revisión** = la fila no se carga y queda marcada e
 | O · SOCIO CONTACTADO | No se necesita en la aplicación (decisión 6) |
 | R · MENSAJE POR WSP | No se necesita en la aplicación (decisión 6) |
 | U · FIRMÓ CONTRATO AL CONTADO | La forma de pago no se carga (decisión 3) |
+| AC · STATUS /PAGOS | En socios repite el pago anticipado (decisión 12) |
 | AW · N° de locales | Se calcula de los locales |
 | BD · total de precios, BF · PRECIO FINAL, BH · MONTO PENDIENTE, BO · MONTO A FINANCIAR, BR · MONTO CUOTAS, BS · MONTO TOTAL FINAL, BT · DATOS DE PAGO | **Calculadas**: la matriz las calcula. Se comparan y, si no coinciden, Aviso |
 | BU–BY · moneda y cuenta de destino | Iguales en todas las filas: ya están en los parámetros de la matriz |
@@ -170,6 +170,7 @@ titularidad** siguen siendo solo de la aplicación.
   y "Ficha contado" son formatos de impresión y no se cargan.
 - Encabezado en las filas 3 a 5; datos desde la **fila 6**; fila **"TOTALES"** (hoy la 18) se ignora.
 - Hoy: **12 compradores**, N° de orden con sufijo: **1-C a 12-C** (se guarda el número; el grupo es COMPRADOR).
+- Campos que esta hoja **no trae** (tipo, ítem, mercado, fecha de registro, observaciones, seguimiento del Anexo I): la carga no los toca.
 - Diferencias con la hoja de socios: no hay tipo A/B/C ni seguimiento de Anexo I; **5 locales** (no 6);
   el pago del contrato es **20%** (no 10%); tiene constancia de separación, depósito, fecha de firma y notaría.
 - Dos personas en una celda: 5 DNI dobles, 6 nombres con " Y ", 3 "CASADOS", 1 "SOLTEROS", 3 caducidades dobles.
