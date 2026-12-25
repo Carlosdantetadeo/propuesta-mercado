@@ -46,7 +46,14 @@ export interface MatrizRepo {
   /** Registra un pago (no se edita despues: solo se anula con motivo). */
   registrarPago(p: PagoNuevo): Promise<Pago>;
   anularPago(id: string, motivo: string): Promise<Pago>;
+  /** Estado de la carga desde las hojas de Drive (202612240001_carga_real.sql). */
+  cargaEstado(): Promise<CargaEstado>;
 }
+
+export type CargaEjecucion = { id: number; hoja: string; modo: string; estado: string; inicio: string; fin: string | null; leidas: number;
+  nuevas: number; modificadas: number; sin_cambios: number; en_revision: number; con_error: number; revertida_en: string | null; con_falla: boolean };
+export type CargaProblema = { hoja: string; n_orden: number | null; fila: number | null; columna: string | null; valor: string | null; motivo: string; gravedad: string };
+export type CargaEstado = { ejecuciones: CargaEjecucion[]; problemas: CargaProblema[]; filas: Record<string, number> };
 
 export class ConflictoError extends Error {
   constructor() { super('Este socio fue modificado en otra sesión. Se recargaron sus datos: revisa y vuelve a guardar.'); }
@@ -234,6 +241,12 @@ export class SupabaseRepo implements MatrizRepo {
     return this.conNombres((data || []) as any[]);
   }
 
+  async cargaEstado(): Promise<CargaEstado> {
+    const { data, error } = await this.sb.rpc('carga_estado');
+    if (error) throw new Error(error.message);
+    return data as CargaEstado;
+  }
+
   async eliminados(): Promise<Eliminado[]> {
     const { data, error } = await this.sb.from('socios_eliminados').select('eliminado_en,n_orden,nombre,motivo,actor_id,copia')
       .order('eliminado_en', { ascending: false }).limit(500);
@@ -413,6 +426,23 @@ export class DemoRepo implements MatrizRepo {
     this.log(id, 'socios', 'delete', { nombre: s.nombre, n_orden: s.n_orden }, null);
   }
   async eliminados() { return this.clone(this.borrados); }
+  async cargaEstado(): Promise<CargaEstado> {
+    const hace = (min: number) => new Date(Date.now() - min * 60000).toISOString();
+    return {
+      ejecuciones: [
+        { id: 2, hoja: 'SOCIOS', modo: 'REAL', estado: 'CON_REVISION', inicio: hace(32), fin: hace(31), leidas: 183, nuevas: 0, modificadas: 4,
+          sin_cambios: 165, en_revision: 2, con_error: 0, revertida_en: null, con_falla: false },
+        { id: 3, hoja: 'COMPRADORES', modo: 'REAL', estado: 'OK', inicio: hace(31), fin: hace(31), leidas: 12, nuevas: 0, modificadas: 1,
+          sin_cambios: 11, en_revision: 0, con_error: 0, revertida_en: null, con_falla: false },
+      ],
+      problemas: [
+        { hoja: 'SOCIOS', n_orden: 10, fila: 15, columna: 'NUMERACIÓN', valor: 'V-101', motivo: 'El puesto V-101 está en 2 fichas de la hoja', gravedad: 'REVISION' },
+        { hoja: 'SOCIOS', n_orden: 12, fila: 17, columna: 'socios.observaciones', valor: null, motivo: 'Conflicto: se cambió en la aplicación y la hoja dice otra cosa. No se sobrescribió.', gravedad: 'REVISION' },
+        { hoja: 'SOCIOS', n_orden: 3, fila: 8, columna: 'FECHA DE CADUCIDAD', valor: '1998-05-01', motivo: 'Fecha fuera de rango (queda vacía)', gravedad: 'AVISO' },
+      ],
+      filas: { 'SOCIOS:CARGADA': 4, 'SOCIOS:SIN_CAMBIOS': 165, 'SOCIOS:REVISION': 2, 'COMPRADORES:SIN_CAMBIOS': 11, 'COMPRADORES:CARGADA': 1 },
+    };
+  }
 
   private titulares: (Titularidad & { id: string })[] = [];
   async cambiarTitular(id: string, version: number, fecha: string, motivo: string, nuevo: NuevoTitular) {

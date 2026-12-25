@@ -62,6 +62,7 @@ before(async () => {
   await db.exec(await readFile('supabase/migrations/202612230003_subir_tabla_mercado.sql', 'utf8'));
   await db.exec(await readFile('supabase/migrations/202612230004_indicadores_liberaciones.sql', 'utf8'));
   await db.exec(await readFile('supabase/migrations/202612230005_carga_desde_hoja.sql', 'utf8'));
+  await db.exec(await readFile('supabase/migrations/202612240001_carga_real.sql', 'utf8'));
   U.lector = '40000000-0000-4000-8000-000000000004';
   for (const [k, uid] of Object.entries(U)) {
     await db.query('insert into auth.users values($1)', [uid]);
@@ -588,4 +589,12 @@ test('carga desde hoja: la consulta de comparación corre con la cuenta de la ca
   assert.ok(!('version' in s));
   assert.equal(s.locales[0].puesto_codigo, 'V-901');
   assert.equal(s.pagos[0].concepto, 'FIRMA');
+});
+
+test('carga desde hoja: el estado de la carga solo lo ve la matriz con 2FA', async () => {
+  const { rows } = await as('editor', 'select public.carga_estado() as e');
+  assert.ok(Array.isArray(rows[0].e.ejecuciones) && rows[0].e.ejecuciones.length >= 1);
+  await rejects(as('asesor', 'select public.carga_estado()'), /no tiene acceso/);
+  await rejects(as('editor', 'select public.carga_estado()', [], false), /no tiene acceso/);
+  await rejects(as('admin2', 'select public.carga_estado()'), /no tiene acceso/);
 });

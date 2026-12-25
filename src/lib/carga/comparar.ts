@@ -37,18 +37,18 @@ export const SQL_MATRIZ = `
 select coalesce(jsonb_agg(to_jsonb(s) - 'version' - 'creado_en' - 'actualizado_en' - 'aporte' - 'separacion_fecha' - 'forma_pago'
   || jsonb_build_object(
     'firmas', (select to_jsonb(f) - 'socio_id' - 'actualizado_en' from public.socio_firmas f where f.socio_id = s.id),
-    'locales', coalesce((select jsonb_agg(jsonb_build_object('orden', l.orden, 'puesto_codigo', l.puesto_codigo, 'precio', l.precio) order by l.orden)
+    'locales', coalesce((select jsonb_agg(jsonb_build_object('orden', l.orden, 'puesto_codigo', l.puesto_codigo, 'precio', l.precio, 'ubicacion', l.ubicacion) order by l.orden)
                          from public.socio_locales l where l.socio_id = s.id), '[]'::jsonb),
     'pagos', coalesce((select jsonb_agg(jsonb_build_object('concepto', p.concepto, 'monto', p.monto))
                        from public.socio_pagos p where p.socio_id = s.id and not p.anulado), '[]'::jsonb))), '[]'::jsonb) as socios,
   (select coalesce(jsonb_agg(codigo), '[]'::jsonb) from public.puestos) as puestos
 from public.socios s`;
 
-const CAMPOS_SOCIO: (keyof DatosSocio)[] = ['tipo_socio', 'item', 'nombre', 'dni', 'copia_dni', 'fecha_nacimiento', 'dni_caducidad',
+export const CAMPOS_SOCIO: (keyof DatosSocio)[] = ['tipo_socio', 'item', 'nombre', 'dni', 'copia_dni', 'fecha_nacimiento', 'dni_caducidad',
   'dni_no_caduca', 'telefono', 'direccion', 'estado_civil', 'ciudad', 'distrito', 'mercado_actual', 'rubro', 'fecha_registro',
   'tipo_comprador', 'descuento', 'pago_anticipado', 'contrato_10', 'pago_3_meses', 'fecha_pago_3_meses', 'n_cuotas',
   'inicio_cuotas', 'separacion_monto', 'observaciones'];
-const CAMPOS_FIRMAS: (keyof DatosFirmas)[] = ['anexo_enviado', 'anexo_firmado', 'programado', 'cita_contrato', 'cita_nota',
+export const CAMPOS_FIRMAS: (keyof DatosFirmas)[] = ['anexo_enviado', 'anexo_firmado', 'programado', 'cita_contrato', 'cita_nota',
   'contrato_firmado', 'letras_pendientes'];
 /** Columna de la hoja -> campo de la matriz, para no vaciar un campo por un dato invalido. */
 const CAMPO_DE_COLUMNA: Record<string, string> = {
@@ -57,13 +57,13 @@ const CAMPO_DE_COLUMNA: Record<string, string> = {
 };
 
 /** Campos que una hoja no trae: la carga no los toca (quedan como esten en la matriz). */
-const NO_ESTAN: Record<Hoja, Set<string>> = {
+export const NO_ESTAN: Record<Hoja, Set<string>> = {
   SOCIOS: new Set(['separacion_monto']),
   COMPRADORES: new Set(['tipo_socio', 'item', 'mercado_actual', 'fecha_registro', 'observaciones',
     'anexo_enviado', 'anexo_firmado', 'programado', 'cita_nota', 'letras_pendientes']),
 };
 
-const iguales = (a: unknown, b: unknown): boolean => {
+export const iguales = (a: unknown, b: unknown): boolean => {
   if (a === null || a === undefined || a === '') return b === null || b === undefined || b === '';
   if (b === null || b === undefined || b === '') return false;
   // "145.0" de la carga anterior y "145" de la hoja son el mismo valor
