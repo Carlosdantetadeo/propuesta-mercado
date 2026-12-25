@@ -426,3 +426,18 @@ label.cargando::after{content:" subiendo…"}
 .pg-tabla input{font:inherit;font-size:12px;border:1px solid var(--line);border-radius:7px;padding:5px 8px;width:220px}
 .pg-nuevo{margin-top:12px;padding:12px;border:1px dashed var(--line);border-radius:10px;background:#fff}
 .pg-nuevo-t{display:block;font-size:12.5px;margin-bottom:8px}
+
+/* Carga desde las hojas de Drive (202612240001_carga_real.sql) */
+.de-hoja-nota{margin:0 0 14px;padding:10px 14px;border-radius:var(--r);background:#eaf1fb;border:1px solid #cfdcf1;color:#1d3f73;font-size:12.5px}
+label.de-hoja{position:relative}
+label.de-hoja::after{content:"🔒";position:absolute;top:0;right:2px;font-size:11px;opacity:.75}
+.carga-res{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px;margin:0 0 16px}
+.carga-res>div{border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;font-size:12.5px;color:var(--muted)}
+.carga-res b{display:block;color:var(--ink);font-size:14px;margin-bottom:4px}
+.carga-res .ok{color:var(--green-ink)}.carga-res .rev{color:#9a6414}.carga-res .mal{color:var(--red-ink)}
+.carga-lista{list-style:none;margin:6px 0 14px;padding:0;font-size:12.5px}
+.carga-lista li{display:grid;grid-template-columns:minmax(0,34%) minmax(0,1fr);gap:4px 14px;padding:7px 2px;border-bottom:1px solid var(--line2)}
+.carga-lista b{font-weight:600;color:var(--ink);overflow-wrap:anywhere}
+.carga-lista span{color:var(--muted);overflow-wrap:anywhere}.carga-lista i{font-style:normal;color:var(--faint)}
+@media (max-width:640px){.carga-lista li{grid-template-columns:1fr}}
+.carga-h{font-size:13.5px;margin:14px 0 4px}

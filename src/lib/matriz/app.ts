@@ -9,7 +9,7 @@ import {
 } from './calculo';
 import { aCSV, fechaPago3Meses, reporte, REPORTES, type IdReporte } from './reportes';
 import { conceptos, estadoCuenta, etiquetaConcepto, MEDIOS, montoSugerido, type ConceptoPago, type Pago } from './pagos';
-import { ConflictoError, DemoRepo, SupabaseRepo, type DatosSocio, type LocalInput, type MatrizRepo, type NuevoTitular, type PuestoRef } from './repo';
+import { ConflictoError, DemoRepo, SupabaseRepo, type DatosSocio, type LocalInput, type MatrizRepo, type NuevoTitular, type PuestoRef, type CargaEstado } from './repo';
 
 // ------------------------------------------------------------------ utilidades
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -161,6 +161,14 @@ function render() {
 // ================================================================== ficha
 let actual: Socio | null = null;
 let locEdit: LocalInput[] = [];
+/** La ficha viene de las hojas de Drive: sus datos se corrigen en la hoja, no aqui (docs/FASE3_PLAN.md). */
+let deHoja = false;
+const DE_HOJA = ['n_orden', 'tipo_socio', 'tipo_comprador', 'nombre', 'dni', 'copia_dni', 'fecha_nacimiento', 'dni_caducidad', 'dni_no_caduca',
+  'telefono', 'direccion', 'distrito', 'ciudad', 'rubro', 'mercado_actual', 'estado_civil', 'descuento', 'pago_anticipado', 'contrato_10',
+  'pago_3_meses', 'n_cuotas', 'inicio_cuotas', 'observaciones'];
+/** La hoja de compradores no trae estos campos: siguen editables en la matriz. */
+const NO_EN_HOJA_COMPRADORES = new Set(['tipo_socio', 'mercado_actual', 'observaciones']);
+const editable = () => editor && !deHoja;
 const form = () => $<HTMLFormElement>('ficha-form');
 const campo = (name: string) => form().elements.namedItem(name) as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
@@ -209,7 +217,15 @@ function abrirFicha(s: Socio) {
   campo('cita_nota').value = s.firmas.cita_nota || '';
   campo('letras_pendientes').value = s.firmas.letras_pendientes || '';
   for (const el of Array.from(form().querySelectorAll<HTMLInputElement>('.drawer-body input, .drawer-body select, .drawer-body textarea'))) el.disabled = !editor;
-  show('f-guardar', editor); show('f-add-local', editor); show('f-eliminar', editor && !!s.id); show('f-titular', editor && !!s.id);
+  // fichas existentes: los campos que manda la hoja no se editan aqui
+  deHoja = !!s.id;
+  for (const el of Array.from(form().querySelectorAll('label.de-hoja'))) el.classList.remove('de-hoja');
+  if (deHoja) for (const k of DE_HOJA) {
+    if (s.tipo_socio === 'COMPRADOR' && NO_EN_HOJA_COMPRADORES.has(k)) continue;
+    const el = campo(k); el.disabled = true; el.closest('label')?.classList.add('de-hoja');
+  }
+  show('f-de-hoja', deHoja);
+  show('f-guardar', editor); show('f-add-local', editable()); show('f-eliminar', editor && !!s.id); show('f-titular', editor && !!s.id);
   $('f-msg').textContent = editor ? '' : 'Solo lectura: únicamente el superadministrador puede modificar.';
   show('f-crono', false);
   renderLocales(); actualizarCalculos(); toggleConyuge(); mostrarAlertas();
@@ -245,7 +261,7 @@ function difLista(l: LocalInput, p: PuestoRef | undefined) {
   const d = Number(l.precio) - p.precio;
   if (Math.abs(d) < 0.005) return '<span class="lista-ok">= lista</span>';
   return `<span class="lista-dif">${d > 0 ? '+' : '−'}${usd0(Math.abs(d))} vs lista</span>`
-    + (editor ? ` <button type="button" class="lista-usar" data-lista="${locEdit.indexOf(l)}">usar lista</button>` : '');
+    + (editable() ? ` <button type="button" class="lista-usar" data-lista="${locEdit.indexOf(l)}">usar lista</button>` : '');
 }
 
 function renderLocales() {
@@ -254,11 +270,11 @@ function renderLocales() {
     const coef = p?.area != null ? coefs.get(p.area) ?? null : null;
     const aviso = !cod ? '' : !p ? 'No existe en el inventario' : dueno ? `Ya es del N° ${codigoOrden(dueno)}` : p.area == null ? 'Puesto sin área (m²) en el inventario' : coef == null ? `Sin coeficiente para ${p.area} m²` : '';
     return `<tr data-i="${i}">
-      <td class="code"><input list="dl-puestos" data-k="codigo" value="${esc(l.codigo)}" placeholder="A-000" ${editor ? '' : 'disabled'} /></td>
+      <td class="code"><input list="dl-puestos" data-k="codigo" value="${esc(l.codigo)}" placeholder="A-000" ${editable() ? '' : 'disabled'} /></td>
       ${aviso ? `<td class="warn" colspan="4">⚠ ${esc(aviso)}</td>` : `<td class="ro">${esc(p?.rubro || '—')}</td><td class="ro num">${p?.area ?? '—'}</td><td class="ro num">${pct(coef)}</td><td class="ro num">${p?.precio != null ? usd0(p.precio) : '—'}</td>`}
       <td><select data-k="ubicacion" ${editor ? '' : 'disabled'}>${['', 'ESQUINA', 'CENTRO'].map(u => `<option ${u === (l.ubicacion || '') ? 'selected' : ''} value="${u}">${u || '—'}</option>`).join('')}</select></td>
-      <td><input type="number" min="0" step="0.01" data-k="precio" value="${l.precio || ''}" ${editor ? '' : 'disabled'} /><div class="lista-nota">${difLista(l, p)}</div></td>
-      <td>${editor ? `<button type="button" class="x" data-quitar="${i}" title="Quitar local">×</button>` : ''}</td>
+      <td><input type="number" min="0" step="0.01" data-k="precio" value="${l.precio || ''}" ${editable() ? '' : 'disabled'} /><div class="lista-nota">${difLista(l, p)}</div></td>
+      <td>${editable() ? `<button type="button" class="x" data-quitar="${i}" title="Quitar local">×</button>` : ''}</td>
     </tr>`;
   }).join('') || `<tr><td colspan="8" style="color:var(--faint);padding:12px 8px">Sin locales asignados.</td></tr>`;
   $<HTMLButtonElement>('f-add-local').disabled = locEdit.length >= 6;
@@ -442,6 +458,39 @@ async function confirmarEliminar() {
     err('elim-err', e?.message || String(e));
   } finally { btn.disabled = false; }
 }
+// ------------------------------------------------------------------ carga desde las hojas de Drive
+const ESTADO_CARGA: Record<string, [string, string]> = {
+  OK: ['ok', 'Sin problemas'], CON_REVISION: ['rev', 'Con fichas para revisar'], FALLIDA: ['mal', 'Falló'], CANCELADA: ['mal', 'No se cargó'], EN_CURSO: ['', 'En curso'],
+};
+const fichaCarga = (hoja: string, n: number | null) => (n == null ? '—' : hoja === 'COMPRADORES' ? `${n}-C` : `N° ${n}`);
+function tablaProblemas(ps: CargaEstado['problemas']) {
+  return `<ul class="carga-lista">${ps.map(p => `<li><b>${esc(fichaCarga(p.hoja, p.n_orden))}${p.fila ? ` · fila ${p.fila}` : ''}${p.columna ? ` · ${esc(p.columna.replace(/^socio(s|_firmas|_locales)\./, '').replace(/_/g, ' '))}` : ''}</b>
+    <span>${esc(p.motivo)}${p.valor ? ` <i>(${esc(p.valor)})</i>` : ''}</span></li>`).join('')}</ul>`;
+}
+async function abrirCarga() {
+  show('carga'); $('carga-body').innerHTML = 'Cargando…';
+  try {
+    const e = await repo.cargaEstado();
+    const ultimas = ['SOCIOS', 'COMPRADORES'].map(h => e.ejecuciones.find(x => x.hoja === h && x.modo === 'REAL'));
+    const res = ultimas.map((x, i) => {
+      const nombre = i === 0 ? 'Socios A, B y C' : 'Compradores';
+      if (!x) return `<div><b>${nombre}</b>Todavía no hay cargas.</div>`;
+      const [cls, txt] = ESTADO_CARGA[x.estado] ?? ['', x.estado];
+      return `<div><b>${nombre}</b><span class="${cls}">${txt}</span> · ${new Date(x.inicio).toLocaleString('es-PE')}${x.revertida_en ? ' · <span class="mal">revertida</span>' : ''}<br>
+        ${x.leidas} filas · ${x.modificadas} actualizadas · ${x.sin_cambios} sin cambios · ${x.en_revision} para revisar${x.con_error ? ` · ${x.con_error} con error` : ''}</div>`;
+    }).join('');
+    const revisar = e.problemas.filter(p => p.gravedad === 'REVISION');
+    const conflictos = revisar.filter(p => p.motivo.startsWith('Conflicto'));
+    const noCargadas = revisar.filter(p => !p.motivo.startsWith('Conflicto'));
+    const avisos = e.problemas.filter(p => p.gravedad !== 'REVISION');
+    $('carga-body').innerHTML = `<div class="carga-res">${res}</div>`
+      + (noCargadas.length ? `<h3 class="carga-h">Para corregir en la hoja (${noCargadas.length})</h3>${tablaProblemas(noCargadas)}` : '')
+      + (conflictos.length ? `<h3 class="carga-h">Conflictos: cambiado en la aplicación y en la hoja (${conflictos.length})</h3><p class="sub" style="margin:0">La carga no los sobrescribió. Decide cuál vale y déjalo igual en la hoja.</p>${tablaProblemas(conflictos)}` : '')
+      + (avisos.length ? `<details><summary class="carga-h" style="cursor:pointer">Avisos: se cargaron igual (${avisos.length})</summary>${tablaProblemas(avisos)}</details>` : '')
+      + (!e.problemas.length && ultimas.some(Boolean) ? '<p>✅ La última carga no dejó nada pendiente.</p>' : '');
+  } catch (err: any) { $('carga-body').innerHTML = `<p class="err">No se pudo cargar: ${esc(err?.message)}</p>`; }
+}
+
 async function abrirEliminados() {
   show('elims'); $('elims-list').innerHTML = '<li>Cargando…</li>';
   try {
@@ -820,7 +869,7 @@ $('rep-lista').addEventListener('click', e => {
 form().addEventListener('submit', e => { e.preventDefault(); guardar(); });
 form().querySelectorAll('[data-cerrar]').forEach(b => b.addEventListener('click', cerrarFicha));
 $('ficha').addEventListener('click', e => { if (e.target === $('ficha')) cerrarFicha(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('reportes').hidden) show('reportes', false); else if (!$('elim').hidden) show('elim', false); else if (!$('tit').hidden) show('tit', false); else if (!$('elims').hidden) show('elims', false); else if (!$('params').hidden) show('params', false); else if (!$('ficha').hidden) cerrarFicha(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('reportes').hidden) show('reportes', false); else if (!$('elim').hidden) show('elim', false); else if (!$('tit').hidden) show('tit', false); else if (!$('elims').hidden) show('elims', false); else if (!$('carga').hidden) show('carga', false); else if (!$('params').hidden) show('params', false); else if (!$('ficha').hidden) cerrarFicha(); } });
 form().addEventListener('input', e => {
   const t = e.target as HTMLInputElement;
   if (['estado_civil', 'tipo_socio', 'forma_pago', 'cocomprador_nombre'].includes(t.name)) toggleConyuge();
@@ -883,6 +932,8 @@ $('elim-cancel').addEventListener('click', () => show('elim', false));
 $('elim-form').addEventListener('input', () => err('elim-err', null));
 $('btn-eliminados').addEventListener('click', abrirEliminados);
 $('elims-close').addEventListener('click', () => show('elims', false));
+$('btn-carga').addEventListener('click', abrirCarga);
+$('carga-close').addEventListener('click', () => show('carga', false));
 $('params-cancel').addEventListener('click', () => show('params', false));
 $('params-form').addEventListener('submit', e => { e.preventDefault(); guardarParametros(); });
 

@@ -67,6 +67,7 @@ import '../../styles/admin.css';
       <div class="account">
         <span id="who" class="badge-admin">—</span>
         <span class="badge-2fa" id="badge-2fa" hidden>🔒 2FA</span>
+        <button id="btn-carga" class="btn sm">Carga desde hoja</button>
         <button id="btn-eliminados" class="btn sm" hidden>Eliminados</button>
         <button id="btn-params" class="btn sm">Parámetros</button>
         <button data-logout class="btn sm">Salir</button>
@@ -117,6 +118,7 @@ import '../../styles/admin.css';
       </div>
       <div class="drawer-body">
         <div id="f-alertas" class="alert-list" hidden></div>
+        <p id="f-de-hoja" class="de-hoja-nota" hidden>🔒 Los datos con candado vienen de la hoja de Drive: se corrigen allí y se actualizan en la próxima carga.</p>
 
         <section class="sec">
           <h3>Datos personales</h3>
@@ -315,6 +317,15 @@ import '../../styles/admin.css';
       <p class="sub" id="rep-filtro"></p>
       <ul class="rep-lista" id="rep-lista"></ul>
       <div class="foot"><button type="button" class="btn" id="rep-close">Cerrar</button></div>
+    </div>
+  </div>
+
+  <div id="carga" class="modal-bg" hidden>
+    <div class="modal wide" style="max-height:92dvh;overflow-y:auto">
+      <h2>Carga desde las hojas de Drive</h2>
+      <p class="sub">La matriz se llena desde las hojas de Drive (la hoja manda). Lo que está aquí se corrige <b>en la hoja</b> y se actualiza en la próxima carga.</p>
+      <div id="carga-body">Cargando…</div>
+      <div class="foot"><button type="button" class="btn" id="carga-close">Cerrar</button></div>
     </div>
   </div>
 
