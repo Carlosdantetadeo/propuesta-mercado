@@ -575,3 +575,17 @@ test('carga desde hoja: escribe en la matriz con historial propio, no borra y su
   const alias = await comoCarga(`select valor from ingestion.value_aliases where catalogo='tipo_comprador' and texto='INVERSIONISTA'`);
   assert.equal(alias.rows[0].valor, 'INVERSOR');
 });
+
+test('carga desde hoja: la consulta de comparación corre con la cuenta de la carga y trae lo que necesita', async () => {
+  const fuente = await readFile('src/lib/carga/comparar.ts', 'utf8');
+  const sql = /SQL_MATRIZ = `([\s\S]*?)`;/.exec(fuente)[1];
+  const { rows } = await comoCarga(sql);
+  const { socios, puestos } = rows[0];
+  assert.ok(puestos.includes('V-901'));
+  const s = socios.find(x => x.n_orden === 900);
+  assert.ok(s && Array.isArray(s.locales) && Array.isArray(s.pagos));
+  for (const campo of ['id', 'dni', 'tipo_socio', 'contrato_10', 'conyuge_nombre', 'cocomprador_dni', 'firmas']) assert.ok(campo in s, campo);
+  assert.ok(!('version' in s));
+  assert.equal(s.locales[0].puesto_codigo, 'V-901');
+  assert.equal(s.pagos[0].concepto, 'FIRMA');
+});
