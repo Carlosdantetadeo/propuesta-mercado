@@ -21,7 +21,7 @@ const SI_NO = new Set(['anexo_enviado', 'anexo_firmado', 'programado', 'contrato
 const MAX_FALTANTES = 0.1;   // si falta mas del 10 % de las fichas de golpe, la hoja no se carga
 const txtLocales = (v: unknown) => (Array.isArray(v) ? (v as Local[]).map(x => `${x.orden}:${x.puesto_codigo}:${Number(x.precio).toFixed(2)}`).join(' ') : '');
 const igualCampo = (k: string, a: unknown, b: unknown) => (k === 'socio_locales.locales' ? txtLocales(a) === txtLocales(b) : iguales(a, b));
-const json = (v: unknown) => (v === undefined ? null : JSON.stringify(v));
+const json = (v: unknown) => (v === undefined || v === null ? null : JSON.stringify(v));   // vacio = NULL de SQL, no 'null' de JSON
 
 /** Valores que la hoja deja en cada campo de la ficha (para detectar despues cambios hechos a mano). */
 export function valoresDe(f: Ficha, actual: Actual | null, conservados: string[]): Record<string, unknown> {
@@ -90,7 +90,7 @@ async function aplicar(tx: Tx, run: number, r: Resultado, f: Ficha, actual: Actu
     await cambio('socio_locales', 'locales', locales.antes, f.locales);
   }
   for (const p of r.pagos_nuevos) {
-    await tx.q(`insert into public.socio_pagos (socio_id, fecha, concepto, monto, medio, nota) values ($1,$2,$3,$4,'DEPOSITO',$5)`, [id, p.fecha, p.concepto, p.monto, p.nota]);
+    await tx.q('select public.carga_registrar_pago($1, $2, $3, $4, $5)', [id, p.fecha, p.concepto, p.monto, p.nota]);
     await cambio('socio_pagos', p.concepto, null, { monto: p.monto, fecha: p.fecha });
   }
   return id;
@@ -125,7 +125,7 @@ export async function cargar(db: Db, lecturas: Lectura[], resultados: Resultado[
       const e = `Faltan ${faltan} de ${enMatriz} fichas en la hoja (más del 10 %): no se cargó nada. ¿Se borraron o filtraron filas?`;
       Object.assign(res, { estado: 'CANCELADA', error: e }); await terminar('CANCELADA', e); continue;
     }
-    const previas = new Map((await db.q('select n_orden, valores from ingestion.sync_rows where hoja = $1', [l.hoja])).map(x => [Number(x.n_orden), x.valores as Record<string, unknown> | null]));
+    const previas = new Map((await db.q('select n_orden, valores from ingestion.sync_rows where hoja = $1', [l.hoja])).map(x => [Number(x.n_orden), (x.valores && typeof x.valores === 'object' ? x.valores : null) as Record<string, unknown> | null]));
     const fichaDe = new Map(l.fichas.map(f => [f.socio.n_orden, f]));
     const run = res.ejecucion!;
     const pendientes: Resultado[] = [];
@@ -219,11 +219,9 @@ export async function revertir(db: Db, ejecucion: number): Promise<{ campos: num
           out.campos++;
         } else if (c.tabla === 'socio_pagos') {
           const d = leer(c.despues) as { monto: number; fecha: string };
-          const anulados = await tx.q(`update public.socio_pagos set anulado = true, anulado_motivo = $5
-            where id = (select id from public.socio_pagos where socio_id = $1 and concepto = $2 and monto = $3 and fecha = $4 and not anulado
-                        and nota like 'Carga desde hoja:%' order by creado_en desc limit 1) returning id`,
-            [id, campo, d.monto, d.fecha, `Reversa de la carga ${ejecucion}`]);
-          out.pagos += anulados.length;
+          const [pago] = await tx.q(`select id from public.socio_pagos where socio_id = $1 and concepto = $2 and monto = $3 and fecha = $4
+            and not anulado and nota like 'Carga desde hoja:%' order by creado_en desc limit 1`, [id, campo, d.monto, d.fecha]);
+          if (pago) { await tx.q('select public.carga_anular_pago($1, $2)', [pago.id, `Reversa de la carga ${ejecucion}`]); out.pagos++; }
         }
       }
       // la proxima carga vuelve a tratar la ficha como primera vez

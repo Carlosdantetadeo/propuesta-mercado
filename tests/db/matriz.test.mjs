@@ -63,6 +63,7 @@ before(async () => {
   await db.exec(await readFile('supabase/migrations/202612230004_indicadores_liberaciones.sql', 'utf8'));
   await db.exec(await readFile('supabase/migrations/202612230005_carga_desde_hoja.sql', 'utf8'));
   await db.exec(await readFile('supabase/migrations/202612240001_carga_real.sql', 'utf8'));
+  await db.exec(await readFile('supabase/migrations/202612240002_carga_pagos.sql', 'utf8'));
   U.lector = '40000000-0000-4000-8000-000000000004';
   for (const [k, uid] of Object.entries(U)) {
     await db.query('insert into auth.users values($1)', [uid]);
@@ -552,7 +553,9 @@ test('carga desde hoja: escribe en la matriz con historial propio, no borra y su
   await comoCarga(`update socios set rubro='FRUTAS' where id='${S3}'`);
   await comoCarga(`insert into socio_firmas(socio_id,anexo_firmado) values ('${S3}',true)`);
   await comoCarga(`insert into socio_locales(socio_id,orden,puesto_codigo,precio) values ('${S3}',1,'V-901',55000)`);
-  await comoCarga(`insert into socio_pagos(socio_id,fecha,concepto,monto,nota) values ('${S3}','2026-12-01','FIRMA',5500,'Carga desde hoja: PAGO 10%')`);
+  await comoCarga(`select public.carga_registrar_pago('${S3}','2026-12-01','FIRMA',5500,'Carga desde hoja: PAGO 10%')`);
+  await rejects(comoCarga(`insert into socio_pagos(socio_id,fecha,concepto,monto) values ('${S3}','2026-12-01','OTRO',1)`), /permission denied/);
+  await rejects(as('editor', `select public.carga_registrar_pago('${S3}','2026-12-01','OTRO',1,'Carga desde hoja: x')`), /permission denied/);
   const { rows } = await db.query(`select tabla, accion, origen, actor_id from matriz_auditoria
     where registro_id='${S3}' or despues->>'socio_id'='${S3}' order by id`);
   assert.ok(rows.length >= 5);
