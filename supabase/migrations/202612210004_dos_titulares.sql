@@ -1,5 +1,5 @@
 -- Dos titulares (pedido 2026-12-21): en el Excel algunas filas traen dos personas y dos DNI
--- en la misma celda ("[DNI RETIRADO] Y [DNI RETIRADO]"). La importacion las dejo como un solo nombre
+-- en la misma celda ("DNI Y DNI"). La importacion las dejo como un solo nombre
 -- sin DNI. Aqui:
 --   1. socios.conyuge_cotitular: el conyuge tambien es titular (sale en Anexo I, constancia,
 --      listas). Si no son conyuges, el segundo titular va en cocomprador_nombre / _dni,
@@ -45,46 +45,8 @@ revoke all on public.matriz_socios from anon;
 grant select on public.matriz_socios to authenticated;
 
 -- ---------------------------------------------------------------- 2. datos del Excel
--- conyuge = true: son esposos (CASADOS en el Excel) -> conyuge + conyuge_cotitular.
--- Si alguien ya corrigio la fila a mano (el nombre ya no es el importado), no se toca.
-do $$
-declare
-  r record;
-begin
-  for r in select * from (values
-    (33,  '[DATO RETIRADO]',
-          '[DATO RETIRADO]', '[DNI RETIRADO]', '[DATO RETIRADO]', '[DNI RETIRADO]', false, 'SOLTERA'),
-    (48,  '[DATO RETIRADO]',
-          '[DATO RETIRADO]', '[DNI RETIRADO]', '[DATO RETIRADO]', '[DNI RETIRADO]', false, 'SOLTERO'),
-    (50,  '[DATO RETIRADO]',
-          '[DATO RETIRADO]', '[DNI RETIRADO]', '[DATO RETIRADO]', '[DNI RETIRADO]', true, 'CASADA'),
-    (61,  '[DATO RETIRADO]',
-          '[DATO RETIRADO]', '[DNI RETIRADO]', '[DATO RETIRADO]', null, false, 'SOLTERA'),
-    (89,  '[DATO RETIRADO]',
-          '[DATO RETIRADO]', '[DNI RETIRADO]', '[DATO RETIRADO]', '[DNI RETIRADO]', false, 'SOLTERA'),
-    (120, '[DATO RETIRADO]',
-          '[DATO RETIRADO]', '[DNI RETIRADO]', '[DATO RETIRADO]', '[DNI RETIRADO]', true, 'CASADA'),
-    (121, '[DATO RETIRADO]',
-          '[DATO RETIRADO]', '[DNI RETIRADO]', '[DATO RETIRADO]', '[DNI RETIRADO]', true, 'CASADA')
-  ) as t(n, original, nombre1, dni1, nombre2, dni2, conyuge, civil)
-  loop
-    update public.socios s set
-      nombre = r.nombre1,
-      dni = coalesce(r.dni1, s.dni),
-      estado_civil = case when s.estado_civil is null or s.estado_civil in ('CASADO','CASADA') then r.civil else s.estado_civil end,
-      conyuge_nombre = case when r.conyuge then r.nombre2 end,
-      conyuge_dni = case when r.conyuge then r.dni2 end,
-      conyuge_cotitular = r.conyuge,
-      cocomprador_nombre = case when not r.conyuge then r.nombre2 end,
-      cocomprador_dni = case when not r.conyuge then r.dni2 end
-    where s.n_orden = r.n and s.tipo_socio is distinct from 'COMPRADOR'
-      and upper(regexp_replace(btrim(s.nombre), '\s+', ' ', 'g')) = r.original
-      and s.conyuge_nombre is null and s.cocomprador_nombre is null;
-    if not found then
-      raise notice 'Socio N° % no se modifico (ya fue corregido a mano o no existe): revisalo en la matriz', r.n;
-    end if;
-  end loop;
-end $$;
+-- La separación de las 7 filas con dos titulares (nombres y DNI reales) se aplicó en la base el
+-- 21/12/2026 y se guarda fuera del repositorio público: supabase/privado/dos_titulares_datos_2026-12-21.sql.
 
 -- compradores casados del Excel de compradores: el conyuge tambien es titular
 update public.socios set conyuge_cotitular = true

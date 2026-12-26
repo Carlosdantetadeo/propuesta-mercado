@@ -1,10 +1,11 @@
 // Panel /gestion/documentos: buscar socio -> marcar documentos -> ver e imprimir (cada uno por separado).
 import { supabase } from '../supabase';
-import { codigoOrden, etiquetaTipo, segundoTitular, type Parametros, type Socio } from '../matriz/calculo';
+import { irAlAgenteSiEsSoloAgente } from '../gestion/solo-agente';
+import { codigoOrden, etiquetaTipo, type Parametros, type Socio } from '../matriz/calculo';
 import { DOCUMENTOS, datosPlantilla, faltantes, type Director, type TipoDoc } from './datos';
 import { descargar, errorPlantilla, llenarPlantilla, vistaPrevia } from './generar';
 import { iniciarConstancias } from './constancias';
-import { DemoDocsRepo, SupabaseDocsRepo, type DocsRepo, type FilaSocio, type Perfil } from './repo';
+import { DemoDocsRepo, SupabaseDocsRepo, type DocsRepo, type FilaSocio } from './repo';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const show = (id: string, on = true) => { $(id).hidden = !on; };
@@ -13,7 +14,6 @@ const hoy = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTim
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 let repo: DocsRepo;
-let perfil: Perfil;
 let filas: FilaSocio[] = [];
 let actual: { fila: FilaSocio; socio: Socio; params: Parametros } | null = null;
 const elegidos = new Set<TipoDoc>();
@@ -38,12 +38,12 @@ async function iniciar() {
 async function entrar() {
   const p = await repo.perfil();
   if (!p) {
+    if (await irAlAgenteSiEsSoloAgente(supabase)) return;
     if (supabase) await supabase.auth.signOut();
     show('dash', false); show('login');
     const e = $('login-err'); e.textContent = 'Tu usuario no tiene acceso al panel de documentos.'; e.hidden = false;
     return;
   }
-  perfil = p;
   show('login', false); show('dash');
   $('who').textContent = `${p.nombre} · ${p.rol === 'admin' ? 'Superadmin' : 'Comercial'}`;
   document.querySelectorAll<HTMLElement>('[data-solo-admin]').forEach(a => { a.hidden = p.rol !== 'admin'; });

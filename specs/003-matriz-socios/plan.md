@@ -35,7 +35,7 @@ src/lib/matriz/
   app.ts       # UI
 src/lib/gestion/acceso.ts           # accesoGestion(), pedir2FA()
 supabase/migrations/202612180001, 202612190001, 202612200001, 202612210001, 202612210004
-scripts/prepare-matriz-socios.py, prepare-compradores.py   # importación desde Excel (salida en supabase/privado/)
+scripts/archivo/prepare-matriz-socios.py, prepare-compradores.py   # importación desde Excel (salida en supabase/privado/)
 ```
 
 ## Contratos

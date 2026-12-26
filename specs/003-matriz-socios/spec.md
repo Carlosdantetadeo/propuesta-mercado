@@ -95,4 +95,4 @@ Ver [data-model.md](data-model.md): Socio, Local, Firmas, Pago, Parámetros, Coe
 ## Supuestos
 
 - Origen: 183 socios (Excel oficial) + 12 compradores (Excel de compradores), importados el
-  18–20 dic 2026 con `scripts/prepare-matriz-socios.py` y `scripts/prepare-compradores.py`.
+  18–20 dic 2026 con `scripts/archivo/prepare-matriz-socios.py` y `scripts/archivo/prepare-compradores.py`.

@@ -263,3 +263,10 @@ test('uso del agente: resumen, preguntas para revisar y borrador de casos', asyn
   assert.equal(casos[0].comentario, 'quería octubre');
   assert.equal(resumir([]).pctIndicador, null);
 });
+
+test('cobrado por mes: un mes de hace más de 3 años responde sin caerse', async () => {
+  const ctx = await contexto();
+  const r = ejecutar('cobrado_por_mes', { meses: null, mes: '2022-01' }, ctx);
+  assert.match(r.texto, /No tengo pagos registrados/);
+  assert.equal(r.cifras.length, 0);
+});

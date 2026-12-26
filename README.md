@@ -1,41 +1,33 @@
-# Operación Comercial — Propuesta web
+# PROMASA · Mercado Mayorista — aplicación de gestión
 
-Sitio web estático de una sola página que presenta la propuesta de operación comercial
-para la colocación de puestos del mercado (convertido desde la presentación original).
+Aplicación web (Astro 4 + Supabase, publicada en Vercel) para la venta y gestión de los puestos del mercado.
 
-## Archivos para subir a Vercel
+| Ruta | Qué es | Quién entra |
+|---|---|---|
+| `/plano` | Plano interactivo de puestos | Público |
+| `/recursos` | Documentos comerciales para asesores | Público / asesores |
+| `/admin/puestos` | Estado de cada puesto | Administradores |
+| `/admin/indicadores`, `/admin/tablas` | Tablero de indicadores y tablas de mercado | `ver_indicadores` / `subir_tablas` |
+| `/gestion/matriz`, `/gestion/documentos`, `/gestion/firmas` | Matriz de socios, documentos y firmas | Superadmin con 2FA / comerciales |
+| `/agente`, `/agente/uso` | Agente de voz (PWA) y su registro de uso | `usar_agente` o `ver_indicadores` / solo `ver_indicadores` |
 
-| Archivo | Función |
-|---|---|
-| `index.html` | Página con las 25 secciones de la propuesta |
-| `styles.css` | Estilos y diseño |
-| `script.js` | Barra de progreso, navegación lateral y por teclado, animaciones |
-| `vercel.json` | Configuración de Vercel (URLs limpias) |
+**Flujo de datos:** hojas de Excel en Drive (solo lectura) → carga a la matriz en Supabase (`scripts/carga-*.ts`,
+cuenta `carga_hoja`) → indicadores y agente del gerente.
 
-> El archivo `operacion-comercial-mercado (1).pptx` es la fuente original y **no** se despliega.
+## Desarrollo
 
-## Cómo publicar en Vercel
-
-### Opción A — desde la web (más simple)
-1. Entra a [vercel.com](https://vercel.com) e inicia sesión.
-2. **Add New → Project** y arrastra esta carpeta (o conéctala a un repo de GitHub).
-3. Framework Preset: **Other** (es HTML estático, sin build).
-4. **Deploy**.
-
-### Opción B — con Vercel CLI
 ```bash
-npm i -g vercel
-vercel          # despliegue de prueba (preview)
-vercel --prod   # despliegue a producción
+npm install
+npm run dev        # sin variables de Supabase arranca en modo demostración (datos ficticios)
+npm test           # tipos + pruebas unitarias + pruebas de base de datos (PGlite)
+npm run build
 ```
 
-## Ver en local
-Abre `index.html` directamente en el navegador, o levanta un servidor simple:
-```bash
-python -m http.server 8000
-# luego abre http://localhost:8000
-```
+Variables: ver `.env.example`. Nunca subir `.env`, `reports/` ni `supabase/privado/` (el repositorio no debe
+contener datos de personas ni claves).
 
-## Nuevo mapa de puestos Promarsa
+## Documentación
 
-Abre `/plano/` para el plano interactivo y `/admin/puestos/` para la gestión. La configuración del backend, las dos migraciones, las reglas de acceso, las pruebas y los pendientes de publicación están en [la guía del mapa](docs/plano-promarsa.md).
+- `docs/AGENTE.md` — agente de voz, registro y evals · `docs/INDICADORES.md` — tablero
+- `docs/plano-promarsa.md` y `docs/mercado/` — plano e inventario · `specs/` — especificaciones por módulo
+- `supabase/migrations/` — estructura y permisos de la base · `scripts/archivo/` — importaciones ya aplicadas

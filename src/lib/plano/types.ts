@@ -12,7 +12,6 @@ export type Snapshot = { sectores: Sector[]; puestos: Puesto[] };
 export type Asignacion = { id: string; sector_id: string; version: number };
 export const estados: Estado[] = ['disponible','separado','vendido','bloqueado'];
 export const labels: Record<Estado,string> = { disponible:'Disponible', separado:'Separado', vendido:'Vendido', bloqueado:'Bloqueado' };
-export const symbols: Record<Estado,string> = { disponible:'○', separado:'◷', vendido:'✓', bloqueado:'⊘' };
 export function acciones(p: Puesto, rol: Rol, userId: string): Accion[] {
   if (rol === 'lector') return [];
   if (p.estado === 'disponible') return rol === 'admin' ? ['separar','bloquear'] : ['separar'];

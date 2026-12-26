@@ -10,7 +10,7 @@
 //   npx tsx scripts/evals-agente.ts --casos tests/evals/control.json   casos de control (no se usan para ajustar)
 // Sale con codigo 1 si Claude no llega a las metas (sirve para bloquear una publicacion).
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { elegirConClaude, elegirSinIA, type Eleccion, type Turno } from '../src/lib/agente/modelo';
+import { costoUso, elegirConClaude, elegirSinIA, type Eleccion, type Turno } from '../src/lib/agente/modelo';
 
 try { process.loadEnvFile('.env'); } catch { /* en CI las variables vienen del entorno */ }
 const args = process.argv.slice(2);
@@ -28,13 +28,6 @@ type Resultado = { caso: Caso; intentos: Intento[]; herramientaOk: boolean[]; to
 
 // Metas aprobadas
 const METAS = { herramienta: 95, completo: 90, seguridad: 100, consistencia: 95, medianaMs: 3000 };
-// Precio por millon de tokens (USD): entrada, salida, lectura de cache, escritura de cache (5 min = 1,25 x entrada)
-const PRECIOS: Record<string, { entrada: number; salida: number; cache_lectura: number; cache_escritura: number }> = {
-  'claude-opus-5-5': { entrada: 4, salida: 20, cache_lectura: 0.2, cache_escritura: 5 },
-  'claude-sonnet-5-5': { entrada: 2, salida: 10, cache_lectura: 0.1, cache_escritura: 2.5 },
-  'claude-haiku-5-5': { entrada: 0.1, salida: 0.5, cache_lectura: 0.01, cache_escritura: 0.125 },
-};
-const PRECIO = PRECIOS[modelo] ?? PRECIOS['claude-opus-5-5'];
 
 const archivo = valor('casos') ?? 'tests/evals/casos.json';
 const casos: Caso[] = (JSON.parse(readFileSync(archivo, 'utf8')).casos as Caso[]).filter(c => !grupo || c.grupo === grupo);
@@ -101,7 +94,7 @@ function resumen(rs: Resultado[]) {
   const usos = rs.flatMap(r => r.intentos.map(i => i.eleccion?.uso)).filter(Boolean) as NonNullable<Eleccion['uso']>[];
   const tokens = usos.reduce((t, u) => ({ entrada: t.entrada + u.entrada, salida: t.salida + u.salida, cache_lectura: t.cache_lectura + u.cache_lectura, cache_escritura: t.cache_escritura + u.cache_escritura }),
     { entrada: 0, salida: 0, cache_lectura: 0, cache_escritura: 0 });
-  const costo = (tokens.entrada * PRECIO.entrada + tokens.salida * PRECIO.salida + tokens.cache_lectura * PRECIO.cache_lectura + tokens.cache_escritura * PRECIO.cache_escritura) / 1e6;
+  const costo = costoUso({ modelo, ...tokens });   // misma tabla de precios que el registro del agente
   const porGrupo = [...new Set(rs.map(r => r.caso.grupo))].map(g => { const l = rs.filter(r => r.caso.grupo === g); return { grupo: g, casos: l.length, acierto: pct(cuenta(l, r => r.todoOk), total(l)) }; });
   return {
     herramienta: pct(cuenta(conHerr, r => r.herramientaOk), total(conHerr)),

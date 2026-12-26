@@ -3,7 +3,8 @@
 ## Qué es
 
 - **Página `/agente`** (PWA): se instala en el celular ("Agregar a inicio" en iPhone, "Instalar aplicación" en Android).
-  Mismo inicio de sesión de la aplicación; solo entran las cuentas del tablero de indicadores (`ver_indicadores`).
+  Mismo inicio de sesión de la aplicación. Entran las cuentas con `ver_indicadores` (tablero completo) o con
+  `usar_agente` (solo el agente: el gerente). Una cuenta de solo agente que abre otro panel es llevada a `/agente`.
 - Se pregunta **con la voz** (mantener pulsado el micrófono, o tocar para empezar y tocar para enviar; máximo 30 s) **o escribiendo**.
 - Cada respuesta trae: **voz** (resumen corto), **texto**, **cifras** y **un gráfico**, más el periodo, los filtros y la hora de la última carga desde las hojas de Drive.
 
@@ -43,3 +44,19 @@ Sin clave de Claude el agente funciona con reglas por palabras clave ("modo sin 
 ## Migración
 
 `supabase/migrations/202612240003_carga_ultima.sql`: función `carga_ultima()` (hora de la última carga, sin datos personales).
+
+`supabase/migrations/202612260001_agente_consultas.sql`: registro de preguntas `agente_consultas` (se escribe solo con
+`agente_registrar` y `agente_valorar`; tapa números de 7+ cifras; se borra a los 90 días).
+
+`supabase/migrations/202612260002_usar_agente.sql`: permiso `perfiles.usar_agente`. `ver_indicadores()` acepta los dos
+permisos (datos del agente); `ver_registro_agente()` solo la columna `ver_indicadores` (registro y pantalla de uso).
+
+## Registro, 👍/👎 y evals
+
+- Cada pregunta se guarda (pregunta, indicador elegido, modo, tiempo, tokens y costo si hay Claude). Bajo cada respuesta,
+  👍/👎 con comentario opcional (`/api/agent-valorar`). Si el registro falla, el agente responde igual.
+- `/agente/uso` (solo `ver_indicadores`): resumen del periodo, preguntas por indicador, preguntas para revisar y descarga
+  como borrador de casos de evaluación.
+- Evals: `tests/evals/casos.json` (80) y `tests/evals/control.json` (30, no se usan para ajustar).
+  `npx tsx scripts/evals-agente.ts --sin-ia` (gratis) · `--casos tests/evals/control.json` · `--modelo claude-haiku-5-5`
+  (necesita `AGENT_MODEL_API_KEY`). El informe queda en `reports/` (fuera de git).

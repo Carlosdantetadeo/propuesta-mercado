@@ -3,6 +3,7 @@
 // indicadores_datos() (202612230001/0002). Los calculos estan en ./calculo (funciones puras).
 // Fuentes: ocupabilidad = plano (app) + tablas de mercado de Johana; el resto = matriz de socios.
 import { supabase } from '../supabase';
+import { irAlAgenteSiEsSoloAgente } from '../gestion/solo-agente';
 import { DemoRepo } from '../matriz/repo';
 import { leerIndicadores, type Datos } from './datos';
 import { diaLima } from '../documentos/datos';
@@ -113,6 +114,7 @@ async function entrar() {
 }
 
 async function negar(msg: string) {
+  if (await irAlAgenteSiEsSoloAgente(supabase)) return;
   await supabase!.auth.signOut();
   show('dash', false); show('login');
   const e = $('login-err'); e.textContent = msg; e.hidden = false;

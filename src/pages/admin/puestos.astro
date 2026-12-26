@@ -247,6 +247,7 @@
 
   <script>
     import { supabase } from '../../lib/supabase';
+    import { irAlAgenteSiEsSoloAgente } from '../../lib/gestion/solo-agente';
     type Puesto = { id:string; codigo:string; sector_id:string; estado:string; area:number|null; precio:number|null; version:number; ocupante:any };
     const $ = (id:string)=>document.getElementById(id)!;
     const money=(n:number|null)=> n==null?'—':new Intl.NumberFormat('es-PE',{style:'currency',currency:'USD',maximumFractionDigits:0}).format(n);
@@ -275,6 +276,7 @@
       // Tablas de mercado (202612230003): consulta aparte por si la migracion falta
       supabase!.from('perfiles').select('subir_tablas').eq('id',uid).maybeSingle().then(({data:t})=>{ $('link-tablas').hidden=!(t as any)?.subir_tablas; });
       if(!perfil || perfil.rol!=='admin'){
+        if(await irAlAgenteSiEsSoloAgente(supabase)) return;
         await supabase!.auth.signOut();
         $('login').hidden=false;
         $('login-err').textContent='Tu cuenta no tiene rol de administrador.'; $('login-err').hidden=false;

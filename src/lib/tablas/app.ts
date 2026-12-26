@@ -2,6 +2,7 @@
 // anterior y guardarlo en el historial del tablero. Todo con reglas fijas (./mercado, ./informe).
 import { readSheet } from 'read-excel-file/browser';
 import { supabase } from '../supabase';
+import { irAlAgenteSiEsSoloAgente } from '../gestion/solo-agente';
 import { aMarkdown, cambiosHistorial, celdasDeMd, comparar, contar, corteDeNombre, leerFilas, porLiberar, type Comparativo, type Fila, type Tabla } from './mercado';
 import { informeHTML } from './informe';
 
@@ -48,6 +49,7 @@ async function entrar() {
 }
 
 async function negar(msg: string) {
+  if (await irAlAgenteSiEsSoloAgente(supabase)) return;
   await supabase!.auth.signOut();
   show('dash', false); show('login');
   const e = $('login-err'); e.textContent = msg; e.hidden = false;

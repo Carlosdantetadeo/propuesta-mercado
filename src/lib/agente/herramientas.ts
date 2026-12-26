@@ -298,6 +298,8 @@ function hCobradoMes(ctx: Contexto, p: z.infer<typeof PARAMETROS.cobrado_por_mes
   if (p.mes && p.mes > ym) return { ...base, texto: `${fMes(p.mes)} todavía no llega: no hay pagos registrados.`, voz: `${P.mes(p.mes)} todavía no llega.`, cifras: [], periodo: fMes(p.mes) };
   const n = p.mes ? Math.min(36, Math.max(p.meses ?? 6, mesesEntre(p.mes, ym) + 1)) : (p.meses ?? 6);
   const todos = cobradoPorMes(ctx.carga.socios, n, mediodia(ctx.hoy));
+  // mes de hace más de 3 años: fuera de lo que se calcula (antes se caía con un error)
+  if (p.mes && !todos.some(x => x.mes === p.mes)) return { ...base, texto: `No tengo pagos registrados de ${fMes(p.mes)}: puedo mostrar hasta 3 años atrás.`, voz: `No tengo pagos registrados de ${P.mes(p.mes)}.`, cifras: [], periodo: fMes(p.mes) };
   const ventana = p.mes ? todos.slice(Math.max(0, todos.findIndex(x => x.mes === p.mes) - 2), todos.findIndex(x => x.mes === p.mes) + 4) : todos;
   const grafico: Grafico = { tipo: 'barras', titulo: 'Pagos registrados por mes', unidad: 'usd', datos: ventana.map(x => ({ label: fMes(x.mes), valor: x.monto, color: !p.mes || x.mes === p.mes ? '#2563eb' : '#b8c4d6', nota: `${num(x.pagos)} pagos` })) };
   if (p.mes) {

@@ -65,4 +65,3 @@ export function fecha(iso: string, conAnio = false): string {
 }
 /** "2026-11" -> "noviembre de dos mil veintiséis". */
 export const mes = (ym: string) => `${MESES[Number(ym.slice(5, 7)) - 1]} de ${entero(Number(ym.slice(0, 4)))}`;
-export const nombreMes = (ym: string) => MESES[Number(ym.slice(5, 7)) - 1];

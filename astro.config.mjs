@@ -23,8 +23,8 @@ const plantillasLocales = {
   },
 };
 
-// Sitio estatico (output 'hybrid': todas las paginas se generan en el build) con UNA funcion de servidor:
-// /api/agent, el agente de voz (src/pages/api/agent.ts, prerender = false). Las redirecciones viven aqui
+// Sitio estatico (output 'hybrid': todas las paginas se generan en el build) con DOS funciones de servidor:
+// /api/agent (el agente de voz) y /api/agent-valorar (👍/👎), ambas con prerender = false. Las redirecciones viven aqui
 // porque con el adaptador de Vercel la configuracion de rutas sale del build, no de vercel.json.
 export default defineConfig({
   output: 'hybrid',

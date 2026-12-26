@@ -17,8 +17,8 @@ La primera extracción contó 953 puestos porque omitió los códigos sin espaci
 
 - `puestos-extraidos.csv`: inventario sin nombres ni apellidos de compradores.
 - `resumen.json`: conteos y comprobaciones del PDF.
-- `../../scripts/extract-market.py`: extracción por posición y color de fondo del documento.
-- `../../scripts/prepare-market-import.py`: validación y generación del SQL.
+- `../../scripts/archivo/extract-market.py`: extracción por posición y color de fondo del documento.
+- `../../scripts/archivo/prepare-market-import.py`: validación y generación del SQL.
 - `../../supabase/imports/20261021_inventario_mercado.sql`: carga inicial transaccional, con huella SHA256 de la fuente y comprobación de inventario vacío. **Ya ejecutado; no volver a cargarlo.**
 
 La comparación remota verificó 956 filas y cero diferencias en código, rubro, precio y estado. Se registraron 956 entradas de auditoría de importación. No se crearon reservas ficticias ni usuarios. El sector predeterminado «Sin asignar» se conserva sin puestos.
@@ -40,9 +40,9 @@ La fuente `tabla de mercado 03_11.pdf` reemplaza la base de datos como catálogo
 
 ### Archivos
 
-- `../../scripts/extract-market.py`: reescrito para el nuevo layout de columnas y para excluir explícitamente las columnas con datos personales.
-- `../../scripts/map-market-plan.py`: misma malla trazada sobre `plano-original.webp`; ahora conserva el código anterior como alias cuando un número se renombra, y reporta qué códigos quedan sin coordenadas en vez de fallar.
-- `../../scripts/prepare-market-update.py`: genera un UPDATE/INSERT guardado (no una carga inicial) que **omite cualquier puesto actualmente `separado` o `bloqueado`** en producción, para no pisar reservas o bloqueos hechos desde la app después del 21/10.
+- `../../scripts/archivo/extract-market.py`: reescrito para el nuevo layout de columnas y para excluir explícitamente las columnas con datos personales.
+- `../../scripts/archivo/map-market-plan.py`: misma malla trazada sobre `plano-original.webp`; ahora conserva el código anterior como alias cuando un número se renombra, y reporta qué códigos quedan sin coordenadas en vez de fallar.
+- `../../scripts/archivo/prepare-market-update.py`: genera un UPDATE/INSERT guardado (no una carga inicial) que **omite cualquier puesto actualmente `separado` o `bloqueado`** en producción, para no pisar reservas o bloqueos hechos desde la app después del 21/10.
 - `../../supabase/imports/20261103_actualizacion_inventario.sql`: salida de lo anterior. **No ejecutado desde aquí** — esta máquina no tiene credenciales del proyecto Supabase `lhxcreidqswmbkhsebly`. Revisar y ejecutar manualmente (SQL editor o `supabase db push`), y revisar la tabla temporal `_omitidos` que imprime al final para reconciliar a mano cualquier fila saltada.
 
 ### Pendiente antes de ver los 64 puestos nuevos en el plano visual
@@ -81,10 +81,10 @@ La fuente `TABLA DE MERCADO 1028 - SUPER OFICIAL PROMMASA.xlsx` reemplaza la bas
 
 ### Archivos
 
-- `../../scripts/prepare-market-update-1028.py`: genera el UPDATE/INSERT guardado, con la misma regla que `prepare-market-update.py` — **omite cualquier puesto actualmente `separado` o `bloqueado`** en producción, para no pisar reservas o bloqueos hechos desde la app.
+- `../../scripts/archivo/prepare-market-update-1028.py`: genera el UPDATE/INSERT guardado, con la misma regla que `prepare-market-update.py` — **omite cualquier puesto actualmente `separado` o `bloqueado`** en producción, para no pisar reservas o bloqueos hechos desde la app.
 - `../../supabase/imports/20261113_actualizacion_inventario_1028.sql`: salida de lo anterior. **Ya ejecutado por el usuario el 2026-11-14** en el proyecto Supabase `lhxcreidqswmbkhsebly` (confirmado: 0 filas omitidas, 1028 puestos en total) — pero con el criterio de `estado` equivocado, ver corrección abajo.
 - `puestos-extraidos.csv`: actualizado a las 1028 filas de esta fuente (sigue sin nombres ni apellidos de compradores); es la nueva base para el próximo diff.
-- `../../scripts/fix-vendido-column-m.py`: genera la corrección final del 2026-11-14 (189 puestos, solo columna `estado`), usando la columna M como autoritativa. Reemplaza una versión anterior del mismo día que asumía lo contrario (columna H); esa versión nunca se ejecutó ni se subió al repositorio.
+- `../../scripts/archivo/fix-vendido-column-m.py`: genera la corrección final del 2026-11-14 (189 puestos, solo columna `estado`), usando la columna M como autoritativa. Reemplaza una versión anterior del mismo día que asumía lo contrario (columna H); esa versión nunca se ejecutó ni se subió al repositorio.
 - `../../supabase/imports/20261114_correccion_estado_vendido.sql`: salida de lo anterior. **Ya ejecutado por el usuario el 2026-11-14** en `lhxcreidqswmbkhsebly` (confirmado: 605 vendido / 423 disponible).
 
 ## Actualización 2026-11-14 (v2) — fuente "ACTUALIZADOok"
@@ -100,7 +100,7 @@ Diff contra la base anterior (605/423, tras la corrección de columna M):
 
 ### Archivos
 
-- `../../scripts/prepare-market-update-1114.py`: genera el UPDATE guardado para estos 86 cambios (10+2+74), misma regla de **omitir `separado`/`bloqueado`**.
+- `../../scripts/archivo/prepare-market-update-1114.py`: genera el UPDATE guardado para estos 86 cambios (10+2+74), misma regla de **omitir `separado`/`bloqueado`**.
 - `../../supabase/imports/20261114_actualizacion_1028_v2.sql`: salida de lo anterior. **No ejecutado desde aquí** — pendiente de correr en `lhxcreidqswmbkhsebly`.
 - `../../src/data/plano-geometria.json`: re-indexadas las 10 claves de geometría `V-291..300` → `A-291..300` (misma posición física), para que no vuelvan a aparecer en gris en el mapa como pasó con el lote de 317 el 2026-11-13.
 - `puestos-extraidos.csv`: actualizado a esta fuente (607/421); nueva base para el próximo diff.
@@ -123,7 +123,7 @@ Diff contra la base anterior (683/345, tras la actualización de servicios del 2
 
 ### Archivos
 
-- `../../scripts/prepare-market-update-1117.py`: genera el UPDATE guardado para estos 46 cambios (43+3), misma regla de **omitir `separado`/`bloqueado`**.
+- `../../scripts/archivo/prepare-market-update-1117.py`: genera el UPDATE guardado para estos 46 cambios (43+3), misma regla de **omitir `separado`/`bloqueado`**.
 - `../../supabase/imports/20261117_actualizacion_1028.sql`: salida de lo anterior. **No ejecutado desde aquí** — pendiente de correr en `lhxcreidqswmbkhsebly`.
 - `../../src/data/plano-geometria.json`: re-indexadas las 43 claves de geometría afectadas por el cambio de prefijo (misma posición física), para que no aparezcan en gris en el mapa mientras no se ejecute el SQL.
 - `puestos-extraidos.csv`: actualizado a esta fuente (686/342); nueva base para el próximo diff.
@@ -136,7 +136,7 @@ Diff contra la base anterior (683/345, tras la actualización de servicios del 2
 
 Al intentar ejecutar `20261115_servicios_vendidos.sql` el runner usado devolvió `ERROR: 42P01: relation "_omitidos" does not exist`. Causa: ese archivo (y los otros dos todavía pendientes, `20261114_actualizacion_1028_v2.sql` y `20261117_actualizacion_1028.sql`) usaban `begin; ... create temporary table _omitidos(...) on commit drop; ...` repartido en muchos statements separados por `;`. Esto asume que el cliente mantiene una sola sesión/transacción para todo el script; si el runner autocommitea cada statement por separado (o los manda por conexiones distintas de un pool), el `on commit drop` borra la tabla temporal apenas se crea, antes del primer `insert`.
 
-Los tres archivos se reescribieron como un único bloque `do $$ ... end $$;` (un solo statement): cada fila a tocar usa `if exists (...) then <se registra como omitida> else <update> end if;` dentro del mismo bloque, con el conteo final (`<> 1028` → `raise exception`) y el aviso de omitidos (`raise notice`) al cierre. Al ser un solo statement, no depende de que el runner preserve sesión entre statements, y conserva la misma atomicidad (si `raise exception` dispara, Postgres revierte todo el bloque). `../../scripts/prepare-market-update-1114.py` se actualizó para emitir este formato en futuros usos; `20261114_actualizacion_1028_v2.sql` y `20261117_actualizacion_1028.sql` se reescribieron mecánicamente a partir del SQL ya generado (mismos cambios exactos, sin recalcular el diff) porque la base CSV ya había avanzado más allá de su punto de partida original.
+Los tres archivos se reescribieron como un único bloque `do $$ ... end $$;` (un solo statement): cada fila a tocar usa `if exists (...) then <se registra como omitida> else <update> end if;` dentro del mismo bloque, con el conteo final (`<> 1028` → `raise exception`) y el aviso de omitidos (`raise notice`) al cierre. Al ser un solo statement, no depende de que el runner preserve sesión entre statements, y conserva la misma atomicidad (si `raise exception` dispara, Postgres revierte todo el bloque). `../../scripts/archivo/prepare-market-update-1114.py` se actualizó para emitir este formato en futuros usos; `20261114_actualizacion_1028_v2.sql` y `20261117_actualizacion_1028.sql` se reescribieron mecánicamente a partir del SQL ya generado (mismos cambios exactos, sin recalcular el diff) porque la base CSV ya había avanzado más allá de su punto de partida original.
 
 ## Actualización 2026-11-18 — datos de ocupante (nombre del comprador) en el admin
 
@@ -146,7 +146,7 @@ Antes de cargar los nombres se corrigió un hueco de seguridad: la columna `ocup
 
 - `../../supabase/migrations/202611180001_ocupante_solo_admin.sql`: revoca el `select` de la columna `ocupante` para el rol `authenticated` y agrega `puestos_admin()` (security definer), que solo devuelve filas cuando `mi_rol()='admin'`. **Ya ejecutado por el usuario el 2026-11-18** en `lhxcreidqswmbkhsebly`.
 - `../../src/pages/admin/puestos.astro`: ahora carga los datos vía `puestos_admin()` en vez de `select` directo a la tabla (con fallback si la migración todavía no corrió); agrega un botón "Descargar CSV" (exporta lo que esté filtrado en pantalla, incluye ocupante); y corrige un bug donde las acciones de fila (`Marcar ocupado` / `Ver detalles`) se veían como texto plano sin ningún estilo — el `<style>` de la página estaba *scoped* por Astro, pero las filas se inyectan en tiempo de ejecución vía `innerHTML`, y esos elementos nunca reciben el atributo de scope, así que ninguna regla les aplicaba (ni botones ni las etiquetas de estado). Se cambió a `<style is:global>`. Desplegado a producción (Vercel) el 2026-11-18.
-- `../../scripts/prepare-ocupantes-1117.py` → `../../supabase/imports/20261118_ocupantes_desde_tabla.sql`: carga nombre + referencia ("PROMMASA") para los 686 puestos vendidos, desde `NOMBRES`/`APELLIDOS`/`REFERENCIA` de `TABLA_DE_MERCADO_1028-17-11.md`. No hay documento ni teléfono en esa fuente. Solo toca filas con `estado='vendido'` (igual disciplina que las demás cargas masivas). **Ya ejecutado por el usuario el 2026-11-18**, después de la migración anterior.
+- `../../scripts/archivo/prepare-ocupantes-1117.py` → `../../supabase/imports/20261118_ocupantes_desde_tabla.sql`: carga nombre + referencia ("PROMMASA") para los 686 puestos vendidos, desde `NOMBRES`/`APELLIDOS`/`REFERENCIA` de `TABLA_DE_MERCADO_1028-17-11.md`. No hay documento ni teléfono en esa fuente. Solo toca filas con `estado='vendido'` (igual disciplina que las demás cargas masivas). **Ya ejecutado por el usuario el 2026-11-18**, después de la migración anterior.
 
 ## Actualización 2026-11-26 — rubro (typo y reconciliación 25-11)
 
@@ -182,13 +182,13 @@ Al revisar visualmente la franja de servicios (la zona de menor confianza, ya se
 
 ### Geometría regenerada
 
-Con los 1008 puestos resueltos se recalculó `../../src/data/plano-geometria.json` directamente desde los vectores del PDF (método de "pitch" por vecino más cercano, igual familia de técnica que `scripts/merge-plano-ocr.py`): para cada puesto se promedia la distancia a sus vecinos de fila/columna y se dimensiona la celda al 85% de esa distancia. Verificación exhaustiva: 0 pares de puestos con más de 20% de superposición, 0 celdas con área fuera de 30%–300% de la mediana de su bloque. Los 20 códigos sin posición en el PDF nuevo conservan su rect anterior (ningún puesto queda sin dibujar). Mismos 1028 códigos que antes — cero altas, cero bajas.
+Con los 1008 puestos resueltos se recalculó `../../src/data/plano-geometria.json` directamente desde los vectores del PDF (método de "pitch" por vecino más cercano, igual familia de técnica que `scripts/archivo/merge-plano-ocr.py`): para cada puesto se promedia la distancia a sus vecinos de fila/columna y se dimensiona la celda al 85% de esa distancia. Verificación exhaustiva: 0 pares de puestos con más de 20% de superposición, 0 celdas con área fuera de 30%–300% de la mediana de su bloque. Los 20 códigos sin posición en el PDF nuevo conservan su rect anterior (ningún puesto queda sin dibujar). Mismos 1028 códigos que antes — cero altas, cero bajas.
 
 La geometría anterior era notablemente menos precisa en la franja de servicios (ej. `S-911` se corrigió ~170 unidades en x) — coincide con que esa era la zona digitalizada por OCR con menor confianza desde el 03/11.
 
 ### Imagen de fondo reemplazada
 
-`../../public/promarsa/plano-fondo-2026.webp` se regeneró renderizando la página del PDF nuevo a 3x con PyMuPDF y reduciendo con LANCZOS a 3370×1871 (mismo tamaño exacto que la imagen anterior), igual método que `scripts/extract-plan.py`. `../../public/promarsa/plano-original.pdf` (el enlace "Plano original ↗" del pie del mapa) también se actualizó al PDF nuevo.
+`../../public/promarsa/plano-fondo-2026.webp` se regeneró renderizando la página del PDF nuevo a 3x con PyMuPDF y reduciendo con LANCZOS a 3370×1871 (mismo tamaño exacto que la imagen anterior), igual método que `scripts/archivo/extract-plan.py`. `../../public/promarsa/plano-original.pdf` (el enlace "Plano original ↗" del pie del mapa) también se actualizó al PDF nuevo.
 
 ### Color por rubro (zona, no puesto)
 
@@ -272,7 +272,7 @@ Todo verificado visualmente con recortes en alta resolución antes de reemplazar
 
 Decisión del cliente: el dibujo sale del DWG del 5-DIC y los textos, del `MASTER PLAN 1 DIC`. No hay PDF ploteado, así que el fondo se renderizó directamente desde el CAD.
 
-**Conversión.** El DWG (AutoCAD 2018, AC1032) se convirtió a DXF con LibreDWG 0.15 (`dwg2dxf`, binario oficial win64 verificado por SHA256) y se renderizó con `ezdxf` (backend PyMuPDF). Scripts en `../../scripts/dwg-5dic/`.
+**Conversión.** El DWG (AutoCAD 2018, AC1032) se convirtió a DXF con LibreDWG 0.15 (`dwg2dxf`, binario oficial win64 verificado por SHA256) y se renderizó con `ezdxf` (backend PyMuPDF). Scripts en `../../scripts/archivo/dwg-5dic/`.
 
 **Contenido del DWG frente al plano anterior.** Es el mismo dibujo que `MARKETING Y VENTAS.pdf`, actualizado: los mismos 1008 códigos de puesto, en las mismas posiciones. La transformación DWG→mapa, ajustada sobre 955 etiquetas «A-»/«V-»/… contra el PDF anterior, tiene error 0,0 (máx. 0,29 pt): `x = 10.896·X − 54715.675`, `y = −10.896·Y + 89028.397`. Tampoco están dibujados en el DWG: `V-121`–`130` (COSTURA) ni `S-978`–`986`. Conservan su rectángulo anterior.
 

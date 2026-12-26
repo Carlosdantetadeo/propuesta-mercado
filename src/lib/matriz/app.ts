@@ -2,6 +2,7 @@
 // aqui solo se guia al usuario (login -> 2FA -> panel) y se deshabilita la edicion
 // si no es el editor de la matriz.
 import { supabase } from '../supabase';
+import { irAlAgenteSiEsSoloAgente } from '../gestion/solo-agente';
 import { volverA } from '../gestion/acceso';
 import {
   alertas, codigoOrden, cronograma, dniValido, ESTADOS_CIVILES, ETAPAS, etapa, etiquetaTipo, firmasVacias, mismoGrupo, pctInicial, resumen, segundoTitular,
@@ -50,6 +51,7 @@ async function despuesDeLogin() {
   // los comerciales no ven la matriz: van directo a Documentos
   if (perfil?.acceso_gestion === 'comercial') { location.href = '/gestion/documentos'; return; }
   if (perfil?.acceso_gestion !== 'superadmin') {
+    if (await irAlAgenteSiEsSoloAgente(sb)) return;
     await sb.auth.signOut(); show('mfa', false); show('enroll', false); show('login');
     return err('login-err', 'Tu cuenta no tiene acceso a Gestión. Pídeselo al superadministrador.');
   }

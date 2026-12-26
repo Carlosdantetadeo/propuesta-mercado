@@ -40,6 +40,7 @@ import BrandLogo from '../../components/BrandLogo.astro';
 </div>
 <script>
   import { supabase } from '../../lib/supabase';
+  import { irAlAgenteSiEsSoloAgente } from '../../lib/gestion/solo-agente';
 
   const bucket = 'recursos-asesores';
   const resources = [
@@ -74,6 +75,7 @@ import BrandLogo from '../../components/BrandLogo.astro';
     if (profileError) throw profileError;
     if (!profile || !['admin', 'asesor'].includes(profile.rol)) {
       login.hidden = true; grid.hidden = true; logout.hidden = true;
+      if (await irAlAgenteSiEsSoloAgente(supabase)) return;
       await supabase.auth.signOut();
       setMessage('Tu cuenta no tiene permiso para consultar los recursos del equipo.', true);
       return;

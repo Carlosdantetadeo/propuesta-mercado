@@ -3,7 +3,7 @@
 // herramienta -> calcular con los datos de quien pregunta -> voz. Si la voz falla, el texto se entrega igual.
 import { z } from 'zod';
 import { ejecutar, type Contexto, type Respuesta } from './herramientas';
-import { costoUso, type Eleccion, type Turno, type Uso } from './modelo';
+import { costoUso, type Eleccion, type Turno } from './modelo';
 
 export const ENTRADA = z.object({
   pregunta: z.string().trim().max(500).optional(),

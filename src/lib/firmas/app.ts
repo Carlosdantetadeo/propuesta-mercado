@@ -1,5 +1,6 @@
 // Panel /gestion/firmas: bandeja por etapa, agenda de citas y ficha de firma con escaneos.
 import { supabase } from '../supabase';
+import { irAlAgenteSiEsSoloAgente } from '../gestion/solo-agente';
 import { codigoOrden, ETAPAS, etapa, etiquetaTipo, type Etapa } from '../matriz/calculo';
 import {
   ConflictoFirma, DOC_ESCANEO, DemoFirmasRepo, SupabaseFirmasRepo, validarArchivo,
@@ -44,6 +45,7 @@ async function iniciar() {
 async function entrar() {
   const p = await repo.perfil();
   if (!p) {
+    if (await irAlAgenteSiEsSoloAgente(supabase)) return;
     if (supabase) await supabase.auth.signOut();
     show('dash', false); show('login');
     const e = $('login-err'); e.textContent = 'Tu usuario no tiene acceso al módulo de firmas.'; e.hidden = false;
