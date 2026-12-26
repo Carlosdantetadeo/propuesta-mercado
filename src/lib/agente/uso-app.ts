@@ -54,7 +54,7 @@ async function iniciar() {
   if (!supabase) { msg.textContent = 'Sin conexión a la base (modo demostración): no hay registro que mostrar.'; return; }
   const { data: s } = await supabase.auth.getSession();
   if (!s.session) { msg.innerHTML = 'Inicia sesión en <a href="/agente">el agente</a> y vuelve a esta página.'; return; }
-  const { data: ok } = await supabase.rpc('ver_indicadores');
+  const { data: ok } = await supabase.rpc('ver_registro_agente');
   if (ok !== true) { msg.textContent = 'Tu cuenta no tiene acceso al registro del agente.'; return; }
   const { data, error } = await supabase.from('agente_consultas')
     .select('id,creado,pregunta,por_voz,resultado,herramienta,params,modo,modelo,ms,costo_usd,valoracion,comentario')

@@ -1,6 +1,6 @@
 ---
 // Agente de voz (PWA): se instala en el celular desde esta pagina. Usa el mismo inicio de sesion de la
-// aplicacion y solo lo pueden usar las cuentas del tablero de indicadores (ver_indicadores). Pregunta con
+// aplicacion y solo lo pueden usar las cuentas con ver_indicadores o usar_agente (gerente: solo el agente). Pregunta con
 // voz o texto; responde con voz, texto, cifras y un grafico. Solo totales, sin datos personales.
 import '../styles/admin.css';
 import '../styles/agente.css';
@@ -42,8 +42,8 @@ import '../styles/agente.css';
       <div class="brand">PROMASA <small>Agente de indicadores</small></div>
       <div class="ag-acciones">
         <button id="btn-voz" class="btn sm" type="button" aria-pressed="true" title="Activar o desactivar la respuesta hablada">🔊 Voz</button>
-        <a class="btn sm" href="/admin/indicadores">Indicadores</a>
-        <a class="btn sm" href="/agente/uso" title="Qué se preguntó y qué se marcó con 👎">Uso</a>
+        <a id="btn-ind" class="btn sm" href="/admin/indicadores" hidden>Indicadores</a>
+        <a id="btn-uso" class="btn sm" href="/agente/uso" hidden title="Qué se preguntó y qué se marcó con 👎">Uso</a>
         <button id="btn-salir" class="btn sm" type="button">Salir</button>
       </div>
     </header>

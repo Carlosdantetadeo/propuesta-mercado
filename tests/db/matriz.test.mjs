@@ -66,6 +66,7 @@ before(async () => {
   await db.exec(await readFile('supabase/migrations/202612240002_carga_pagos.sql', 'utf8'));
   await db.exec(await readFile('supabase/migrations/202612240003_carga_ultima.sql', 'utf8'));
   await db.exec(await readFile('supabase/migrations/202612260001_agente_consultas.sql', 'utf8'));
+  await db.exec(await readFile('supabase/migrations/202612260002_usar_agente.sql', 'utf8'));
   U.lector = '40000000-0000-4000-8000-000000000004';
   for (const [k, uid] of Object.entries(U)) {
     await db.query('insert into auth.users values($1)', [uid]);
@@ -646,4 +647,26 @@ test('agente: registro de preguntas solo para la cuenta de indicadores, sin núm
   await reg('lector', 'ocupación');
   assert.equal((await db.query('select count(*)::int n from agente_consultas where id=$1', [id])).rows[0].n, 0);
   await db.query('update perfiles set ver_indicadores=false where id=$1', [U.admin2]);
+});
+
+test('usar agente (gerente): usa el agente y lee sus datos, pero no el registro ni el tablero', async () => {
+  await db.query('update perfiles set ver_indicadores=false, usar_agente=false');
+  await db.query('update perfiles set ver_indicadores=true where id=$1', [U.lector]);
+  await db.query('update perfiles set usar_agente=true where id=$1', [U.asesor]);   // el "gerente"
+  assert.equal((await as('asesor', 'select public.ver_indicadores() v')).rows[0].v, true);
+  assert.equal((await as('asesor', 'select public.ver_registro_agente() v')).rows[0].v, false);
+  assert.equal((await as('lector', 'select public.ver_registro_agente() v')).rows[0].v, true);
+  // lee los datos que usa el agente
+  await as('asesor', 'select public.indicadores_datos()');
+  await as('asesor', 'select public.carga_ultima()');
+  // su pregunta se registra, puede marcar 👎, pero no ve el registro
+  const { rows: [{ id }] } = await as('asesor', "select public.agente_registrar('¿cuánto falta cobrar?',true,'herramienta','cobranza','{}'::jsonb,'sin_ia',null,5,null,null,null) id");
+  await as('asesor', 'select public.agente_valorar($1, -1::smallint)', [id]);
+  assert.equal((await as('asesor', 'select count(*)::int n from agente_consultas')).rows[0].n, 0);
+  assert.equal((await as('lector', 'select count(*)::int n from agente_consultas where id=$1', [id])).rows[0].n, 1);
+  // no puede darse permisos a sí mismo
+  await rejects(as('asesor', 'update perfiles set ver_indicadores=true where id=$1', [U.asesor]), /permission denied/);
+  // la cuenta sin ningún permiso sigue sin acceso
+  await rejects(as('editor', "select public.agente_registrar('x',false,'texto',null,null,'sin_ia',null,1,null,null,null)"), /sin permiso/);
+  await db.query('update perfiles set usar_agente=false');
 });
