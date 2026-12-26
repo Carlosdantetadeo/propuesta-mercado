@@ -113,6 +113,7 @@ async function preguntar(entrada: { pregunta?: string; audio?: { datos: string; 
     const s = demo ? responderDemo(entrada.pregunta ?? '') : await llamarServidor(entrada);
     if (s.respuesta) espera.innerHTML = htmlRespuesta(s.respuesta, s);
     else espera.innerHTML = `${s.entendi ? `<p class="ag-entendi">Entendí: <i>${esc(s.entendi)}</i></p>` : ''}<p class="ag-texto">${esc(s.mensaje ?? '')}</p>${s.aviso ? `<p class="ag-aviso-voz">${esc(s.aviso)}</p>` : ''}`;
+    if (s.consulta) agregarValoracion(espera, s.consulta);
     if (entrada.audio && s.entendi) espera.insertAdjacentHTML('beforebegin', `<div class="ag-msg usuario">🎤 ${esc(s.entendi)}</div>`);
     guardarMemoria([{ rol: 'usuario', texto: entrada.pregunta ?? s.entendi ?? '' }, { rol: 'agente', texto: s.respuesta?.texto ?? s.mensaje ?? '' }]);
     if (s.audio) reproducir(s.audio);
@@ -122,6 +123,36 @@ async function preguntar(entrada: { pregunta?: string; audio?: { datos: string; 
   } finally {
     ocupado = false; botones();
   }
+}
+
+/** 👍 / 👎 bajo cada respuesta registrada. Con 👎 se puede decir qué se esperaba (opcional). */
+function agregarValoracion(burbujaAgente: HTMLElement, consulta: number) {
+  const caja = document.createElement('div');
+  caja.className = 'ag-valorar';
+  caja.innerHTML = `<span>¿Te sirvió?</span><button type="button" data-v="1" aria-label="Sí, me sirvió">👍</button><button type="button" data-v="-1" aria-label="No, no entendió">👎</button>`;
+  burbujaAgente.appendChild(caja);
+  caja.addEventListener('click', async ev => {
+    const b = (ev.target as HTMLElement).closest('button');
+    if (!b) return;
+    const valoracion = Number(b.dataset.v) as 1 | -1;
+    let comentario: string | undefined;
+    if (valoracion === -1 && !caja.querySelector('input')) {
+      caja.innerHTML = `<span>¿Qué esperabas? (opcional)</span><input type="text" maxlength="300" aria-label="Qué esperabas"><button type="button" data-v="-1" class="ag-enviar">Enviar</button>`;
+      (caja.querySelector('input') as HTMLInputElement).focus();
+      return;
+    }
+    comentario = (caja.querySelector('input') as HTMLInputElement | null)?.value.trim() || undefined;
+    caja.innerHTML = '<span>Guardando…</span>';
+    try {
+      const { data } = await supabase!.auth.getSession();
+      const r = await fetch('/api/agent-valorar', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session?.access_token ?? ''}` },
+        body: JSON.stringify({ consulta, valoracion, comentario }),
+      });
+      caja.innerHTML = r.ok ? `<span>${valoracion === 1 ? '👍 Gracias' : '👎 Gracias, lo revisaremos'}</span>` : '<span>No se pudo guardar.</span>';
+    } catch { caja.innerHTML = '<span>Sin conexión: no se guardó.</span>'; }
+  });
 }
 
 async function llamarServidor(entrada: { pregunta?: string; audio?: { datos: string; tipo: string } }): Promise<Salida> {

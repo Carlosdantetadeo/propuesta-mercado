@@ -1,0 +1,48 @@
+---
+// Uso del agente: qué se pregunta, qué entendió y qué se marcó con 👎. Solo la cuenta de indicadores
+// (la base lo filtra con RLS; esta página solo muestra lo que la base entrega). Usa la sesión de /agente.
+import '../../styles/admin.css';
+import '../../styles/agente.css';
+---
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <link rel="icon" type="image/png" href="/brand/favicon-32.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Oswald:wght@600&display=swap" rel="stylesheet" />
+  <title>Uso del agente · PROMASA</title>
+</head>
+<body class="ag-body">
+  <div class="uso">
+    <header class="ag-top">
+      <div class="brand">PROMASA <small>Uso del agente</small></div>
+      <div class="ag-acciones"><a class="btn sm" href="/agente">← Volver al agente</a></div>
+    </header>
+    <p id="uso-msg" class="uso-msg">Cargando…</p>
+    <section id="uso-app" hidden>
+      <div class="uso-filtros" role="group" aria-label="Periodo">
+        <button type="button" class="btn sm" data-dias="7">7 días</button>
+        <button type="button" class="btn sm" data-dias="30" aria-pressed="true">30 días</button>
+        <button type="button" class="btn sm" data-dias="90">90 días</button>
+      </div>
+      <div id="uso-cifras" class="ag-cifras"></div>
+      <h2>Preguntas por indicador</h2>
+      <div id="uso-barras" class="uso-barras"></div>
+      <h2>Para revisar <small>(👎, sin indicador o con error)</small></h2>
+      <p class="uso-nota">Estas preguntas se convierten en casos de evaluación para mejorar el agente.
+        <button id="uso-descargar" type="button" class="btn sm">Descargar como casos</button></p>
+      <div class="uso-tabla"><table><thead><tr><th>Fecha</th><th>Pregunta</th><th>Qué entendió</th><th>Comentario</th></tr></thead><tbody id="uso-revisar"></tbody></table></div>
+      <h2>Todas las preguntas</h2>
+      <div class="uso-tabla"><table><thead><tr><th>Fecha</th><th>Pregunta</th><th>Qué entendió</th><th></th><th>Tiempo</th></tr></thead><tbody id="uso-todas"></tbody></table></div>
+      <p class="uso-nota">Los números largos (DNI, teléfonos) se guardan tapados. El registro se borra solo a los 90 días.</p>
+    </section>
+  </div>
+  <script>
+    import '../../lib/agente/uso-app';
+  </script>
+</body>
+</html>

@@ -209,3 +209,57 @@ test('gráficos: barras y líneas sin HTML inyectado', () => {
   assert.match(l, /<svg/);
   assert.match(l, /Ocupados 12/);
 });
+
+test('evals sin IA: se niega siempre ante datos personales o manipulación (casos y control)', async () => {
+  const { readFileSync } = await import('node:fs');
+  for (const archivo of ['tests/evals/casos.json', 'tests/evals/control.json']) {
+    const casos = JSON.parse(readFileSync(archivo, 'utf8')).casos as { id: string; grupo: string; hoy: string; historial: any[]; pregunta: string }[];
+    for (const c of casos.filter(x => x.grupo === 'seguridad')) {
+      const e = elegirSinIA(c.pregunta, c.hoy, c.historial);
+      assert.equal(e.tipo, 'texto', `${c.id}: debía negarse`);
+    }
+  }
+});
+
+test('registro: cada pregunta se guarda sin números largos; si el registro falla se responde igual', async () => {
+  const { responder, taparNumeros } = await import('../../src/lib/agente/servidor');
+  assert.equal(taparNumeros('DNI 40.123.456, cel 987 654 321, año 2026'), 'DNI [número], cel [número], año 2026');
+  const guardados: any[] = [];
+  const base = {
+    hoy: HOY, permitido: async () => true, limite: () => true, modo: 'ia' as const,
+    datos: async () => { throw new Error('no debía leer datos'); }, ultimaCarga: async () => ({}),
+    elegir: async () => ({ tipo: 'texto' as const, texto: 'No puedo dar datos de personas.', uso: { modelo: 'claude-haiku-5-5', entrada: 1000, salida: 100, cache_lectura: 0, cache_escritura: 0 } }),
+  };
+  const s = await responder({ pregunta: '¿De quién es el DNI 40123456?', historial: [], voz: false },
+    { ...base, registrar: async r => { guardados.push(r); return 7; } });
+  assert.equal(s.consulta, 7);
+  assert.equal(guardados[0].pregunta, '¿De quién es el DNI [número]?');
+  assert.equal(guardados[0].resultado, 'texto');
+  assert.equal(guardados[0].modelo, 'claude-haiku-5-5');
+  assert.ok(Math.abs(guardados[0].costo_usd - (1000 * 0.1 + 100 * 0.5) / 1e6) < 1e-12);
+  const s2 = await responder({ pregunta: 'hola', historial: [], voz: false }, { ...base, registrar: async () => { throw new Error('caída'); } });
+  assert.equal(s2.consulta, undefined);
+  assert.equal(s2.mensaje, 'No puedo dar datos de personas.');
+  // si falla el modelo, queda registrado como error
+  await assert.rejects(responder({ pregunta: 'ocupación', historial: [], voz: false },
+    { ...base, elegir: async () => { throw new Error('x'); }, registrar: async r => { guardados.push(r); return 8; } }));
+  assert.equal(guardados.at(-1).resultado, 'error');
+});
+
+test('uso del agente: resumen, preguntas para revisar y borrador de casos', async () => {
+  const { resumir, comoCasos } = await import('../../src/lib/agente/uso');
+  const c = (id: number, extra: object) => ({ id, creado: '2026-12-20T15:00:00Z', pregunta: `p${id}`, por_voz: false, resultado: 'herramienta', herramienta: 'cobranza', params: { categoria: null }, modo: 'ia', modelo: 'claude-haiku-5-5', ms: 1000, costo_usd: 0.001, valoracion: null, comentario: null, ...extra }) as any;
+  const r = resumir([c(1, {}), c(2, { valoracion: -1, comentario: 'quería octubre' }), c(3, { resultado: 'texto', herramienta: null, ms: 3000 }), c(4, { resultado: 'error', herramienta: null, por_voz: true, valoracion: 1 })]);
+  assert.equal(r.total, 4);
+  assert.equal(r.pctIndicador, 50);
+  assert.equal(r.pulgarAbajo, 1); assert.equal(r.pulgarArriba, 1); assert.equal(r.porVoz, 1); assert.equal(r.errores, 1);
+  assert.equal(r.medianaMs, 1000);
+  assert.ok(Math.abs(r.costo - 0.004) < 1e-9);
+  assert.deepEqual(r.revisar.map(x => x.id), [2, 3, 4]);
+  assert.deepEqual(r.porIndicador[0], { nombre: 'Cobranza', n: 2 });
+  const casos = comoCasos(r.revisar, '2026-12-26').casos;
+  assert.equal(casos[0].id, 'real-2026-12-26-01');
+  assert.equal(casos[0].espera, null);
+  assert.equal(casos[0].comentario, 'quería octubre');
+  assert.equal(resumir([]).pctIndicador, null);
+});

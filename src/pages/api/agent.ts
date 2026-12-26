@@ -47,10 +47,17 @@ export const POST: APIRoute = async ({ request }) => {
       transcribir: groq ? (a, t) => transcribir(a, t, { apiKey: groq, model: env('GROQ_STT_MODEL') ?? 'whisper-large-v3-turbo' }) : undefined,
       elegir: claude
         ? (p, h, hoy) => elegirConClaude(p, h, hoy, { apiKey: claude, model: env('AGENT_MODEL') ?? 'claude-opus-5-5' })
-        : async (p, _h, hoy) => elegirSinIA(p, hoy),
+        : async (p, h, hoy) => elegirSinIA(p, hoy, h),
       modo: claude ? 'ia' : 'sin_ia',
       datos: () => leerIndicadores(sb),
       ultimaCarga: async () => { const r = await sb.rpc('carga_ultima'); return r.error ? {} : (r.data as Record<string, string>); },
+      registrar: async r => {
+        const { data, error } = await sb.rpc('agente_registrar', {
+          p_pregunta: r.pregunta, p_por_voz: r.por_voz, p_resultado: r.resultado, p_herramienta: r.herramienta, p_params: r.params,
+          p_modo: r.modo, p_modelo: r.modelo, p_ms: r.ms, p_tokens_entrada: r.tokens_entrada, p_tokens_salida: r.tokens_salida, p_costo_usd: r.costo_usd,
+        });
+        return error ? null : Number(data);
+      },
       hablar: google || googleLocal ? t => hablar(t, { token: () => tokenVoz(google), voz: env('GOOGLE_TTS_VOICE') ?? 'es-US-Neural2-A' }) : undefined,
     });
     return json(salida);

@@ -3,7 +3,7 @@
 // herramienta -> calcular con los datos de quien pregunta -> voz. Si la voz falla, el texto se entrega igual.
 import { z } from 'zod';
 import { ejecutar, type Contexto, type Respuesta } from './herramientas';
-import type { Eleccion, Turno } from './modelo';
+import { costoUso, type Eleccion, type Turno, type Uso } from './modelo';
 
 export const ENTRADA = z.object({
   pregunta: z.string().trim().max(500).optional(),
@@ -21,6 +21,7 @@ export type Salida = {
   aviso?: string;                    // la voz fallo: el texto se entrega igual
   datosAl: Record<string, string>;   // fin de la ultima carga desde cada hoja de Drive
   modo: 'ia' | 'sin_ia';
+  consulta?: number;                 // id en el registro, para marcar 👍/👎
 };
 
 export type Deps = {
@@ -33,7 +34,19 @@ export type Deps = {
   ultimaCarga: () => Promise<Record<string, string>>;
   hablar?: (texto: string) => Promise<string>;
   hoy: string;
+  /** Guarda la pregunta en el registro (solo la cuenta de indicadores lo lee). Si falla, se responde igual. */
+  registrar?: (r: Registro) => Promise<number | null>;
+  ahora?: () => number;
 };
+
+export type Registro = {
+  pregunta: string; por_voz: boolean; resultado: 'herramienta' | 'texto' | 'error';
+  herramienta: string | null; params: unknown; modo: Salida['modo']; modelo: string | null; ms: number;
+  tokens_entrada: number | null; tokens_salida: number | null; costo_usd: number | null;
+};
+
+/** Tapa secuencias de 7 o más dígitos (DNI, teléfonos). La base lo vuelve a hacer por si acaso. */
+export const taparNumeros = (t: string) => t.replace(/\d(?:[ .\-]?\d){6,}/g, '[número]');
 
 export class ErrorAgente extends Error {
   constructor(public estado: number, mensaje: string) { super(mensaje); }
@@ -58,15 +71,34 @@ export async function responder(entrada: Entrada, d: Deps): Promise<Salida> {
     if (!pregunta) throw new ErrorAgente(422, 'No escuché nada. Mantén pulsado el botón mientras hablas.');
   }
 
+  const ahora = d.ahora ?? Date.now, t0 = ahora();
+  const registrar = (e: Eleccion | null): Promise<number | null> => {
+    if (!d.registrar) return Promise.resolve(null);
+    const uso = e?.uso;
+    return d.registrar({
+      pregunta: taparNumeros(pregunta.slice(0, 500)), por_voz: !!entrada.audio,
+      resultado: !e ? 'error' : e.tipo, herramienta: e?.tipo === 'herramienta' ? e.nombre : null,
+      params: e?.tipo === 'herramienta' ? JSON.parse(taparNumeros(JSON.stringify(e.params ?? {}))) : null,
+      modo: d.modo, modelo: uso?.modelo ?? null, ms: Math.max(0, Math.round(ahora() - t0)),
+      tokens_entrada: uso ? uso.entrada + uso.cache_lectura + uso.cache_escritura : null, tokens_salida: uso?.salida ?? null,
+      costo_usd: uso ? costoUso(uso) : null,
+    }).catch(() => null);
+  };
+
   let eleccion: Eleccion;
   try { eleccion = await d.elegir(pregunta.slice(0, 500), entrada.historial, d.hoy); }
-  catch { throw new ErrorAgente(502, 'El agente no está disponible en este momento (falló el modelo). Vuelve a intentar en un rato.'); }
+  catch {
+    await registrar(null);
+    throw new ErrorAgente(502, 'El agente no está disponible en este momento (falló el modelo). Vuelve a intentar en un rato.');
+  }
 
-  const [datosAl, ctx] = await Promise.all([
+  const [datosAl, ctx, consulta] = await Promise.all([
     d.ultimaCarga().catch(() => ({})),
     eleccion.tipo === 'herramienta' ? d.datos() : Promise.resolve(null),
+    registrar(eleccion),
   ]);
   const salida: Salida = { entendi, datosAl, modo: d.modo };
+  if (consulta) salida.consulta = consulta;
   if (eleccion.tipo === 'herramienta') salida.respuesta = ejecutar(eleccion.nombre, eleccion.params, { ...ctx!, hoy: d.hoy });
   else salida.mensaje = eleccion.texto;
 

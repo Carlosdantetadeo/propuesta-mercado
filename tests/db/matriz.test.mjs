@@ -65,6 +65,7 @@ before(async () => {
   await db.exec(await readFile('supabase/migrations/202612240001_carga_real.sql', 'utf8'));
   await db.exec(await readFile('supabase/migrations/202612240002_carga_pagos.sql', 'utf8'));
   await db.exec(await readFile('supabase/migrations/202612240003_carga_ultima.sql', 'utf8'));
+  await db.exec(await readFile('supabase/migrations/202612260001_agente_consultas.sql', 'utf8'));
   U.lector = '40000000-0000-4000-8000-000000000004';
   for (const [k, uid] of Object.entries(U)) {
     await db.query('insert into auth.users values($1)', [uid]);
@@ -611,4 +612,38 @@ test('agente: la hora de la última carga solo la ven las cuentas de indicadores
   assert.ok(!('COMPRADORES' in rows[0].u));
   await rejects(as('asesor', 'select public.carga_ultima()', [], false), /no tiene acceso/);
   await rejects(as('editor', 'select public.carga_ultima()'), /no tiene acceso/);
+});
+
+test('agente: registro de preguntas solo para la cuenta de indicadores, sin números largos, 👍/👎 propio', async () => {
+  await db.query('update perfiles set ver_indicadores=false');
+  await db.query('update perfiles set ver_indicadores=true where id=$1', [U.lector]);
+  const reg = (u, q) => as(u, "select public.agente_registrar($1,false,'herramienta','cobranza',$2::jsonb,'sin_ia',null,12,null,null,null) as id", [q, JSON.stringify({ categoria: 'B', nota: 'tel 987 654 321' })]);
+  // sin permiso: ni el superadmin de la matriz ni los comerciales registran o leen
+  await rejects(reg('editor', '¿cuánto nos deben?'), /sin permiso/);
+  await rejects(reg('asesor', '¿cuánto nos deben?'), /sin permiso/);
+  const { rows: [{ id }] } = await reg('lector', '¿Cuánto debe el DNI 40.123.456 y el 987-654-321?');
+  const { rows: [r] } = await as('lector', 'select pregunta, params, usuario from agente_consultas where id=$1', [id]);
+  assert.equal(r.pregunta, '¿Cuánto debe el DNI [número] y el [número]?');
+  assert.equal(r.params.nota, 'tel [número]');
+  assert.equal(r.usuario, U.lector);
+  assert.equal((await as('editor', 'select count(*)::int n from agente_consultas')).rows[0].n, 0);
+  assert.equal((await as('asesor', 'select count(*)::int n from agente_consultas')).rows[0].n, 0);
+  // nadie escribe directo en la tabla
+  await rejects(as('lector', "insert into agente_consultas(pregunta,resultado,modo) values ('x','texto','ia')"), /permission denied/);
+  await rejects(as('lector', 'update agente_consultas set valoracion=1'), /permission denied/);
+  await rejects(as('lector', 'delete from agente_consultas'), /permission denied/);
+  // 👎 con comentario sobre una pregunta propia
+  await as('lector', "select public.agente_valorar($1, -1::smallint, 'no entendió, mi cel 999888777')", [id]);
+  const { rows: [v] } = await as('lector', 'select valoracion, comentario from agente_consultas where id=$1', [id]);
+  assert.equal(v.valoracion, -1);
+  assert.equal(v.comentario, 'no entendió, mi cel [número]');
+  await rejects(as('lector', 'select public.agente_valorar($1, 5::smallint)', [id]), /inválida/);
+  // otra cuenta habilitada no puede valorar una pregunta ajena
+  await db.query('update perfiles set ver_indicadores=true where id=$1', [U.admin2]);
+  await rejects(as('admin2', 'select public.agente_valorar($1, 1::smallint)', [id]), /no encontrada/);
+  // lo de más de 90 días se borra al registrar otra pregunta
+  await db.query("update agente_consultas set creado = now() - interval '91 days' where id=$1", [id]);
+  await reg('lector', 'ocupación');
+  assert.equal((await db.query('select count(*)::int n from agente_consultas where id=$1', [id])).rows[0].n, 0);
+  await db.query('update perfiles set ver_indicadores=false where id=$1', [U.admin2]);
 });
