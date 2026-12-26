@@ -1,5 +1,6 @@
 import { defineConfig } from 'astro/config';
 import tailwind from '@astrojs/tailwind';
+import vercel from '@astrojs/vercel/serverless';
 import { readFile } from 'node:fs/promises';
 import { join } from "node:path";
 
@@ -22,7 +23,18 @@ const plantillasLocales = {
   },
 };
 
+// Sitio estatico (output 'hybrid': todas las paginas se generan en el build) con UNA funcion de servidor:
+// /api/agent, el agente de voz (src/pages/api/agent.ts, prerender = false). Las redirecciones viven aqui
+// porque con el adaptador de Vercel la configuracion de rutas sale del build, no de vercel.json.
 export default defineConfig({
+  output: 'hybrid',
+  adapter: vercel(),
+  redirects: {
+    '/directorio': '/',
+    '/operaciones': '/',
+    '/directorio.html': '/',
+    '/operaciones.html': '/',
+  },
   devToolbar: { enabled: false },
   integrations: [tailwind()],
   vite: { plugins: [plantillasLocales] },

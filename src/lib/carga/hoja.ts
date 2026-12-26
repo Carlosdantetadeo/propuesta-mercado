@@ -147,6 +147,11 @@ export const texto = (v: unknown): string | null => {
 const mayus = (v: unknown) => texto(v)?.toUpperCase() ?? null;
 const iso = (d: Date) => d.toISOString().slice(0, 10);   // las fechas de Excel llegan en UTC
 const dosDigitos = (n: number) => String(n).padStart(2, '0');
+/** Fechas reales de la hoja (la API las entrega como fecha aunque el año este mal escrito, p. ej. 0202). */
+export const fechaPlausible = (d: Date, desde = 2020, hasta = 2040) => d.getUTCFullYear() >= desde && d.getUTCFullYear() <= hasta;
+/** Como se ve la fecha en la hoja (dia/mes/año hora:min), para guardarla como nota si no es valida. */
+const comoTexto = (d: Date) => `${dosDigitos(d.getUTCDate())}/${dosDigitos(d.getUTCMonth() + 1)}/${String(d.getUTCFullYear()).padStart(4, '0')}` +
+  (d.getUTCHours() || d.getUTCMinutes() ? ` ${dosDigitos(d.getUTCHours())}:${dosDigitos(d.getUTCMinutes())}` : '');
 
 function armarFecha(a: number, m: number, d: number): string | null {
   if (a < 100) a += 2000;
@@ -364,15 +369,19 @@ export function leerHoja(hoja: Hoja, filas: unknown[][], hashear: (texto: string
     const aLima = (d: Date) => `${iso(d)}T${dosDigitos(d.getUTCHours())}:${dosDigitos(d.getUTCMinutes())}:00-05:00`;
     if (hoja === 'SOCIOS') {
       const v = c('PENDIENTE FIRMA DE CONTRATO FECHA Y HORA');
-      if (v instanceof Date) cita_contrato = aLima(v);
-      else if (!vacio(v)) {
+      if (v instanceof Date && fechaPlausible(v)) cita_contrato = aLima(v);
+      else if (v instanceof Date) {
+        cita_nota = comoTexto(v);
+        p('PENDIENTE FIRMA DE CONTRATO FECHA Y HORA', comoTexto(v), 'La fecha tiene un año imposible: se guarda como nota de la cita');
+      } else if (!vacio(v)) {
         cita_nota = texto(v)?.slice(0, 300) ?? null;
         if (normEnc(v) !== 'OK') p('PENDIENTE FIRMA DE CONTRATO FECHA Y HORA', v, 'No es una fecha: se guarda como nota de la cita');
       }
       contrato_firmado = siNo('FIRMO CONTRATO', ['OK', 'SI']);
     } else {
       const v = c('FIRMA DE CONTRATO');
-      if (v instanceof Date) { cita_contrato = aLima(v); contrato_firmado = true; }   // decision 11: fecha en que firmo
+      if (v instanceof Date && fechaPlausible(v)) { cita_contrato = aLima(v); contrato_firmado = true; }   // decision 11: fecha en que firmo
+      else if (v instanceof Date) p('FIRMA DE CONTRATO', comoTexto(v), 'La fecha tiene un año imposible: el contrato no se marca como firmado', false, 'REVISION');
       else if (!vacio(v)) p('FIRMA DE CONTRATO', v, 'No es una fecha: el contrato no se marca como firmado', false, 'REVISION');
     }
     const firmas: DatosFirmas = {
@@ -406,6 +415,7 @@ export function leerHoja(hoja: Hoja, filas: unknown[][], hashear: (texto: string
       if (vacio(v) || v === 0) return;
       let valor: number | null = null, fechaPago: string | null = fechaFirma;
       if (typeof v === 'number') valor = monto(v);
+      else if (v instanceof Date && !fechaPlausible(v)) { p(columna, comoTexto(v), 'El pago no se registra: la fecha tiene un año imposible', false, 'REVISION'); return; }
       else if (v instanceof Date) { valor = siOk; fechaPago = iso(v); }
       else if (normEnc(v) === 'OK') valor = siOk;
       else { p(columna, v, 'El pago no se registra: el texto no es "OK" ni un monto (la IA no lee montos de un texto)', false, 'REVISION'); return; }
@@ -425,7 +435,8 @@ export function leerHoja(hoja: Hoja, filas: unknown[][], hashear: (texto: string
       if (!vacio(dep) && dep !== 0) {
         const valor = monto(dep);
         const f = fdep instanceof Date ? iso(fdep) : fechaFirma;
-        if (!valor) p('DEPOSITO DEL 20%', dep, 'El pago no se registra: monto no válido', false, 'REVISION');
+        if (fdep instanceof Date && !fechaPlausible(fdep)) p('FECHA DE DEPOSITO', comoTexto(fdep), 'El pago no se registra: la fecha de depósito tiene un año imposible', false, 'REVISION');
+        else if (!valor) p('DEPOSITO DEL 20%', dep, 'El pago no se registra: monto no válido', false, 'REVISION');
         else if (!f) p('DEPOSITO DEL 20%', dep, 'El pago no se registra: no hay fecha de depósito ni de firma', false, 'REVISION');
         else if (f > hoy) p('DEPOSITO DEL 20%', dep, 'El pago no se registra: la fecha es futura', false, 'REVISION');
         else pagos.push({ concepto: 'FIRMA', monto: valor, fecha: f, nota: 'Carga desde hoja: DEPOSITO DEL 20%' });

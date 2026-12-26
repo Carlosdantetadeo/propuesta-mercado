@@ -8,8 +8,9 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { comparar, type Actual } from '../src/lib/carga/comparar';
 import { informe } from '../src/lib/carga/informe';
-import { ahoraLima, conectar, leerHojas } from './carga-comun';
+import { ahoraLima, conectar, leerHojas, origenHojas } from './carga-comun';
 
+console.log(`Leyendo las hojas: ${origenHojas()}`);
 const lecturas = await leerHojas();
 let actuales: Actual[] = [], puestos: Set<string> | null = null;
 const conexion = conectar();

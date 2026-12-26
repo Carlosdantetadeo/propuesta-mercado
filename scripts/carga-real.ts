@@ -9,7 +9,9 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { comparar } from '../src/lib/carga/comparar';
 import { cargar } from '../src/lib/carga/escribir';
-import { ahoraLima, arg, conectar, leerHojas, tiene } from './carga-comun';
+import { ahoraLima, arg, conectar, leerHojas, origenHojas, tiene, usaCopia } from './carga-comun';
+
+if (usaCopia) { console.error('La copia de prueba no se carga a la matriz: úsala solo con carga-prueba.ts.'); process.exit(1); }
 
 const conexion = conectar();
 if (!conexion) { console.error('Falta INGESTION_DATABASE_URL en .env'); process.exit(1); }
@@ -17,6 +19,7 @@ const solo = arg('solo') ? new Set(arg('solo')!.split(',').map(x => x.trim()).fi
   .map(x => (/^\d+-C$/i.test(x) ? `COMPRADORES:${parseInt(x, 10)}` : `SOCIOS:${parseInt(x, 10)}`))) : undefined;
 
 try {
+  console.log(`Leyendo las hojas: ${origenHojas()}`);
   const lecturas = await leerHojas();
   const { actuales, puestos, copia } = await conexion.matriz();
   const resultados = comparar(lecturas, actuales, puestos);

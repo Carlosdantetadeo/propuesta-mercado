@@ -3,8 +3,8 @@
 // indicadores_datos() (202612230001/0002). Los calculos estan en ./calculo (funciones puras).
 // Fuentes: ocupabilidad = plano (app) + tablas de mercado de Johana; el resto = matriz de socios.
 import { supabase } from '../supabase';
-import { DemoRepo, pagoDesdeFila, socioDesdeVista, numParams, type PuestoRef } from '../matriz/repo';
-import type { Parametros, Socio } from '../matriz/calculo';
+import { DemoRepo } from '../matriz/repo';
+import { leerIndicadores, type Datos } from './datos';
 import { diaLima } from '../documentos/datos';
 import { aCSV, reporteCobranza, reporteCronograma, reporteResumen } from '../matriz/reportes';
 import {
@@ -34,7 +34,6 @@ const TABLAS_DEMO: Foto[] = ([
   ['15', 643, 366, 0], ['16', 636, 373, 0], ['17', 547, 395, 67], ['19', 550, 392, 67], ['21', 539, 403, 67], ['22', 523, 419, 67],
 ] as const).map(([d, v, di, b]) => ({ fecha: `2026-12-${d}`, total: 1009, vendidos: v, disponibles: di, separados: 0, bloqueados: b }));
 
-type Datos = { socios: Socio[]; puestos: PuestoRef[]; params: Parametros };
 let carga: Datos;
 let historial: Foto[] = [];          // fotos diarias del plano (ocupacion_diaria)
 let tablas: (Foto & { archivo?: string })[] = [];   // una por tabla de Johana
@@ -88,32 +87,20 @@ async function entrar() {
   show('link-puestos', perfil.rol === 'admin');
   sb.from('perfiles').select('subir_tablas').eq('id', uid!).maybeSingle().then(({ data: t }) => show('link-tablas', !!(t as any)?.subir_tablas));
   try {
-    const [d, lib, h] = await Promise.all([
-      sb.rpc('indicadores_datos'),
-      sb.rpc('indicadores_liberaciones'),
-      sb.from('ocupacion_diaria').select('fecha,total,vendidos,disponibles,separados,bloqueados,origen').order('fecha'),
-    ]);
-    if (d.error) throw new Error(d.error.code === '42501' ? 'Tu cuenta no tiene acceso al tablero de indicadores.' : d.error.message);
-    if (h.error) throw new Error(h.error.message);
-    const r = d.data as any;
-    if (!r.params) throw new Error('Faltan los parámetros de la matriz.');
-    carga = {
-      params: numParams(r.params),
-      puestos: (r.puestos || []).map((p: any) => ({ ...p, area: p.area == null ? null : Number(p.area), precio: p.precio == null ? null : Number(p.precio) })),
-      socios: (r.socios || []).map((x: any) => ({ ...socioDesdeVista(x), pagos: (x.pagos || []).map(pagoDesdeFila) })),
-    };
-    historial = ((h.data || []) as Foto[]).filter(f => f.origen !== 'historico');
-    if (!r.tablas) {
+    const d = await leerIndicadores(sb);
+    carga = d.carga;
+    historial = d.historial;
+    if (d.faltaTablas) {
       const e = $('load-err');
       e.textContent = 'Falta aplicar en Supabase la migración 202612230002_ocupacion_tablas_johana.sql: todavía no se ven las tablas de Johana ni la conciliación con ellas.';
       e.hidden = false;
       fuente = 'plano';
     }
-    tablas = r.tablas || [];
-    tablaPuestos = r.tabla_puestos || [];
-    cambios = r.cambios || [];
-    titularidadesMes = Number(r.titularidades_mes) || 0;
-    liberaciones = lib.error ? null : ((lib.data as any) || []);
+    tablas = d.tablas;
+    tablaPuestos = d.tablaPuestos;
+    cambios = d.cambios;
+    titularidadesMes = d.titularidadesMes;
+    liberaciones = d.liberaciones;
     pintarTodo(perfil.nombre || 'Indicadores');
   } catch (e: any) {
     const msg = String(e?.message || e);

@@ -64,6 +64,7 @@ before(async () => {
   await db.exec(await readFile('supabase/migrations/202612230005_carga_desde_hoja.sql', 'utf8'));
   await db.exec(await readFile('supabase/migrations/202612240001_carga_real.sql', 'utf8'));
   await db.exec(await readFile('supabase/migrations/202612240002_carga_pagos.sql', 'utf8'));
+  await db.exec(await readFile('supabase/migrations/202612240003_carga_ultima.sql', 'utf8'));
   U.lector = '40000000-0000-4000-8000-000000000004';
   for (const [k, uid] of Object.entries(U)) {
     await db.query('insert into auth.users values($1)', [uid]);
@@ -600,4 +601,14 @@ test('carga desde hoja: el estado de la carga solo lo ve la matriz con 2FA', asy
   await rejects(as('asesor', 'select public.carga_estado()'), /no tiene acceso/);
   await rejects(as('editor', 'select public.carga_estado()', [], false), /no tiene acceso/);
   await rejects(as('admin2', 'select public.carga_estado()'), /no tiene acceso/);
+});
+
+test('agente: la hora de la última carga solo la ven las cuentas de indicadores', async () => {
+  await db.query('update perfiles set ver_indicadores=true where id=$1', [U.lector]);
+  await comoCarga(`insert into ingestion.sync_runs(hoja,modo,estado,fin) values ('SOCIOS','REAL','OK','2026-12-24T21:21:00Z')`);
+  const { rows } = await as('lector', 'select public.carga_ultima() u', [], false);
+  assert.equal(Date.parse(rows[0].u.SOCIOS), Date.parse('2026-12-24T21:21:00Z'));
+  assert.ok(!('COMPRADORES' in rows[0].u));
+  await rejects(as('asesor', 'select public.carga_ultima()', [], false), /no tiene acceso/);
+  await rejects(as('editor', 'select public.carga_ultima()'), /no tiene acceso/);
 });

@@ -196,3 +196,26 @@ test('comparar compradores: no borra lo que esa hoja no trae (observaciones, Ane
   assert.equal(r.estado, 'SIN_CAMBIOS');
   assert.deepEqual(r.cambios, []);
 });
+
+test('API de Google Sheets: las celdas quedan igual que al leer el Excel', async () => {
+  const { filasDesdeGrilla, desdeSerie } = await import('../../src/lib/carga/sheets');
+  assert.equal(desdeSerie(46380).toISOString(), '2026-12-24T00:00:00.000Z');
+  const filas = filasDesdeGrilla([{ rowData: [
+    { values: [{ effectiveValue: { stringValue: 'N°' } }, { effectiveValue: { stringValue: 'FECHA' } }] },
+    { values: [{ effectiveValue: { numberValue: 19 } }, { effectiveValue: { numberValue: 46380 }, effectiveFormat: { numberFormat: { type: 'DATE' } } }, { effectiveValue: { boolValue: true } }] },
+    { values: [{}, { effectiveValue: { stringValue: 'OK' } }] },
+    { values: [] }, {},
+  ] }]);
+  assert.equal(filas.length, 3);
+  assert.deepEqual(filas[0], ['N°', 'FECHA', null]);
+  assert.equal(filas[1][0], 19);
+  assert.ok(filas[1][1] instanceof Date && (filas[1][1] as Date).toISOString().startsWith('2026-12-24'));
+  assert.deepEqual(filas[2], [null, 'OK', null]);
+});
+
+test('carga: una fecha con año imposible (p. ej. 0202) no se toma como cita, queda como nota', async () => {
+  const { fechaPlausible } = await import('../../src/lib/carga/hoja');
+  assert.equal(fechaPlausible(new Date(Date.UTC(2026, 11, 27, 13))), true);
+  assert.equal(fechaPlausible(new Date(Date.UTC(202, 11, 27, 13))), false);
+  assert.equal(fechaPlausible(new Date(Date.UTC(1990, 0, 1))), false);
+});

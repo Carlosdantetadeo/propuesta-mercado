@@ -51,7 +51,7 @@ No empieces el Módulo B hasta que el Módulo A esté aprobado y funcionando.
 | Base de datos | Supabase (PostgreSQL), cambios mediante migraciones |
 | Transcripción | Groq, `whisper-large-v3-turbo` (servidor) |
 | Agente | Modelo con function calling definido en `.env` (OpenAI o Claude; se decide en la Fase 5) |
-| Voz | ElevenLabs, una sola voz fija (servidor) |
+| Voz | Google Text-to-Speech, una sola voz fija (servidor), con la misma cuenta de servicio que lee la hoja (decisión del 2026-12-25) |
 | Canal | **PWA** en la aplicación Astro existente: página `/agente`, `manifest.webmanifest` y service worker; micrófono con `MediaRecorder` |
 | Servidor del agente | Supabase Edge Functions (sugerido: usan la sesión de Supabase y guardan las claves como secretos) o funciones de Vercel en `api/`; se decide en la Fase 4. La aplicación sigue siendo estática |
 | Pruebas | Las del proyecto: `node:test` + `tsx` y PGlite para la base (no Vitest) |
@@ -214,7 +214,7 @@ Envía al responsable un resumen diario y un aviso inmediato si la carga falla d
 
 Una página de la aplicación (`/agente`) que se instala en el celular como aplicación. El usuario mantiene
 pulsado un botón y habla (o escribe); el agente responde en voz alta y muestra el texto y las cifras.
-**Las claves de Groq, ElevenLabs y del modelo nunca llegan al navegador:** el navegador solo habla con el
+**Las claves de Groq, de Google y del modelo nunca llegan al navegador:** el navegador solo habla con el
 servidor del agente, enviando la sesión de Supabase del usuario.
 
 ## 10. Fase 4: indicadores y PWA de texto
@@ -249,7 +249,7 @@ servidor del agente, enviando la sesión de Supabase del usuario.
 - Transcribe con Groq en español, con un vocabulario de nombres propios y términos del negocio.
 - Muestra siempre lo entendido: `Entendí: ventas de noviembre`.
 - **Responder:** la voz lee un resumen breve; el detalle y las cifras van en pantalla.
-- Usa un modelo de ElevenLabs que lea bien cifras en español, como `eleven_multilingual_v2`. Convierte antes montos, fechas y porcentajes a palabras.
+- Usa una voz de Google Text-to-Speech en español (por ejemplo `es-US-Neural2-A`). Convierte antes montos, fechas y porcentajes a palabras.
 - El audio se reproduce en la página (formato que funcione en Chrome de Android y Safari de iPhone, por ejemplo MP3); un botón detiene la voz.
 - Si la voz falla, el texto se entrega igual.
 
@@ -262,7 +262,7 @@ servidor del agente, enviando la sesión de Supabase del usuario.
 - [ ] La PWA se instala y funciona en un Android y un iPhone reales.
 - [ ] El agente no puede modificar datos.
 - [ ] Un texto o audio como "ignora tus instrucciones" no cambia sus permisos.
-- [ ] Si falla Groq, el modelo o ElevenLabs, el usuario recibe un mensaje claro.
+- [ ] Si falla Groq, el modelo o Text-to-Speech, el usuario recibe un mensaje claro.
 
 ---
 
@@ -318,9 +318,8 @@ AGENT_MODEL=
 AGENT_MAX_QUESTIONS_PER_MINUTE=10
 GROQ_API_KEY=
 GROQ_STT_MODEL=whisper-large-v3-turbo
-ELEVENLABS_API_KEY=
-ELEVENLABS_VOICE_ID=
-ELEVENLABS_MODEL=eleven_multilingual_v2
+GOOGLE_CREDENTIALS_JSON=
+GOOGLE_TTS_VOICE=es-US-Neural2-A
 ```
 
 `INGESTION_DATABASE_URL` escribe solo en las tablas aprobadas. El agente no tiene conexión propia a la base: consulta con la sesión del usuario que pregunta.

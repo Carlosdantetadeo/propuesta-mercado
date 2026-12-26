@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build",
+    "build": "astro build && node scripts/vercel-runtime.mjs",
     "preview": "astro preview",
     "typecheck": "tsc --noEmit",
     "test:db": "node --test tests/db/rules.test.mjs tests/db/matriz.test.mjs && tsx --test tests/db/carga.test.ts",
@@ -13,14 +13,18 @@
     "test": "npm run typecheck && npm run test:unit && npm run test:db"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@astrojs/tailwind": "^5.1.0",
+    "@astrojs/vercel": "^7.8.2",
     "@supabase/supabase-js": "^2.118.0",
     "astro": "^4.16.0",
     "docx-preview": "0.4.1",
     "docxtemplater": "3.71.1",
+    "google-auth-library": "^10.9.1",
     "pizzip": "3.3.0",
     "read-excel-file": "9.3.32",
-    "tailwindcss": "^3.4.16"
+    "tailwindcss": "^3.4.16",
+    "zod": "^4.1.12"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",
