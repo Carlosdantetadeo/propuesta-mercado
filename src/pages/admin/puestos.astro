@@ -184,7 +184,7 @@
   <div id="dash" class="wrap" hidden>
     <header class="top">
       <div class="brand">PROMASA <small>Tablero de puestos · Administrador</small></div>
-      <nav class="nav"><a href="/admin/puestos" id="link-puestos" class="on">Puestos</a><a href="/admin/indicadores" id="link-ind" hidden>Indicadores</a><a href="/admin/tablas" id="link-tablas" hidden>Tablas de mercado</a><a href="/plano">Plano</a></nav>
+      <nav class="nav"><a href="/admin/puestos" id="link-puestos" class="on">Puestos</a><a href="/admin/indicadores" id="link-ind" hidden>Indicadores</a><a href="/admin/tablas" id="link-tablas" hidden>Tablas de mercado</a><a href="/agente" id="link-agente" hidden>Agente</a><a href="/agente/uso" id="link-uso" hidden>Uso del agente</a><a href="/plano">Plano</a></nav>
       <div class="account"><span class="badge-admin" id="who">Administrador</span><button id="logout" class="btn sm">Salir</button></div>
     </header>
 
@@ -271,7 +271,7 @@
       const { data:ind } = await supabase!.from('perfiles').select('ver_indicadores').eq('id',uid).maybeSingle();
       const verIndicadores=!!(ind as any)?.ver_indicadores;
       if(verIndicadores && perfil?.rol!=='admin'){ location.href='/admin/indicadores'; return; }
-      $('link-ind').hidden=!verIndicadores;
+      $('link-ind').hidden=!verIndicadores; $('link-agente').hidden=!verIndicadores; $('link-uso').hidden=!verIndicadores;
       // Tablas de mercado (202612230003): consulta aparte por si la migracion falta
       supabase!.from('perfiles').select('subir_tablas').eq('id',uid).maybeSingle().then(({data:t})=>{ $('link-tablas').hidden=!(t as any)?.subir_tablas; });
       if(!perfil || perfil.rol!=='admin'){

@@ -34,6 +34,8 @@ async function entrar() {
   show('login', false); show('dash');
   $('who').textContent = perfil.nombre || 'Tablas';
   show('link-ind', !!perfil.ver_indicadores);
+  show('link-agente', !!perfil.ver_indicadores);
+  show('link-uso', !!perfil.ver_indicadores);
   show('link-puestos', perfil.rol === 'admin');
   const r = await sb.rpc('tabla_mercado_base');
   if (r.error) { const e = $('load-err'); e.textContent = 'No se pudo leer la última tabla guardada: ' + r.error.message; e.hidden = false; }
