@@ -1,6 +1,7 @@
 docs/
 supabase/
-scripts/
+scripts/*
+!scripts/vercel-runtime.mjs
 tests/
 test-results/
 playwright-report/
