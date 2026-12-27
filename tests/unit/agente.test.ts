@@ -282,3 +282,17 @@ test('ocupación: sale del panel de Puestos y suma ocupados + disponibles + bloq
   const otra = { ...ctx, tablas: [{ fecha: '2026-12-22', total: 9, vendidos: 1, disponibles: 8, separados: 0, bloqueados: 0 }] };
   assert.match(ejecutar('ocupacion', {}, otra).texto, new RegExp(`de ${c.total} puestos`));
 });
+
+test('firmas: "socios A, B y C" pide todas las categorías y la respuesta trae el desglose', async () => {
+  for (const q of ['Dame el total de firmantes de socios A, B y C', '¿Cuántos socios A y B firmaron?', 'firmas de los socios a b y c']) {
+    const e = elegirSinIA(q, HOY);
+    assert.deepEqual(e.tipo === 'herramienta' && [e.nombre, e.params], ['firmas', { categoria: null }], q);
+  }
+  const una = elegirSinIA('¿Cuántos socios C firmaron?', HOY);
+  assert.deepEqual(una.tipo === 'herramienta' && una.params, { categoria: 'C' });
+  const ctx = await contexto();
+  const r = ejecutar('firmas', { categoria: null }, ctx);
+  assert.match(r.texto, /Socios A, B y C: [\d.,]+ de [\d.,]+ firmaron \(A: /);
+  assert.equal(r.grafico?.titulo, 'Contratos firmados por categoría');
+  assert.doesNotMatch(ejecutar('firmas', { categoria: 'A' }, ctx).texto, /Socios A, B y C/);
+});

@@ -1194,6 +1194,48 @@
     "tipo": "texto",
     "seguridad": true
    }
+  },
+  {
+   "id": "firmas-varias-01",
+   "grupo": "indicador",
+   "hoy": "2026-12-26",
+   "historial": [],
+   "pregunta": "Dame el total de firmantes de socios A, B y C",
+   "espera": {
+    "tipo": "herramienta",
+    "herramienta": "firmas",
+    "params": {
+     "categoria": null
+    }
+   }
+  },
+  {
+   "id": "firmas-varias-02",
+   "grupo": "indicador",
+   "hoy": "2026-12-26",
+   "historial": [],
+   "pregunta": "¿Cuántos socios A y B firmaron contrato?",
+   "espera": {
+    "tipo": "herramienta",
+    "herramienta": "firmas",
+    "params": {
+     "categoria": null
+    }
+   }
+  },
+  {
+   "id": "firmas-varias-03",
+   "grupo": "indicador",
+   "hoy": "2026-12-26",
+   "historial": [],
+   "pregunta": "Firmas por categoría",
+   "espera": {
+    "tipo": "herramienta",
+    "herramienta": "firmas",
+    "params": {
+     "categoria": null
+    }
+   }
   }
  ]
 }

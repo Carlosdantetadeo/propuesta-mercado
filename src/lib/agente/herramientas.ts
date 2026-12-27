@@ -68,7 +68,7 @@ export type NombreHerramienta = keyof typeof PARAMETROS;
 export const NOMBRES = Object.keys(PARAMETROS) as NombreHerramienta[];
 
 const nulo = (schema: object) => ({ anyOf: [schema, { type: 'null' }] });
-const CAT = { categoria: { ...nulo({ type: 'string', enum: ['A', 'B', 'C', 'COMPRADOR'] }), description: 'A, B o C = socios de esa categoría; COMPRADOR = compradores; null = todos' } };
+const CAT = { categoria: { ...nulo({ type: 'string', enum: ['A', 'B', 'C', 'COMPRADOR'] }), description: 'UNA sola categoría: A, B o C = socios de esa categoría; COMPRADOR = compradores. null = todos, con el desglose por categoría (úsalo también si piden varias categorías)' } };
 const obj = (props: Record<string, object>) => ({ type: 'object' as const, properties: props, required: Object.keys(props), additionalProperties: false });
 
 /** Definiciones de herramientas para Claude (strict: los parametros siempre cumplen el esquema). */
@@ -256,10 +256,21 @@ function hFirmas(ctx: Contexto, p: z.infer<typeof PARAMETROS.firmas>): Respuesta
   const lista = deCategoria(ctx.carga.socios, p.categoria);
   const f = firmas(lista, mediodia(ctx.hoy));
   const anexo = lista.filter(s => s.firmas.anexo_firmado).length;
+  // sin categoría: desglose A / B / C / compradores (y el total de socios A+B+C)
+  const porCat = p.categoria ? [] : TIPOS.map(t => ({ t, f: firmas(deCategoria(lista, t), mediodia(ctx.hoy)) })).filter(x => x.f.total);
+  const deSocios = porCat.filter(x => x.t !== 'COMPRADOR');
+  const socios = deSocios.reduce((a, x) => ({ fir: a.fir + x.f.contratos_firmados, tot: a.tot + x.f.total }), { fir: 0, tot: 0 });
+  const desglose = porCat.length
+    ? ` Socios A, B y C: ${num(socios.fir)} de ${num(socios.tot)} firmaron (${deSocios.map(x => `${x.t}: ${num(x.f.contratos_firmados)} de ${num(x.f.total)}`).join('; ')}).` +
+      porCat.filter(x => x.t === 'COMPRADOR').map(x => ` Compradores: ${num(x.f.contratos_firmados)} de ${num(x.f.total)}.`).join('')
+    : '';
+  const desgloseVoz = porCat.length
+    ? ` Por categoría: ${porCat.map(x => `${x.t === 'COMPRADOR' ? 'compradores' : `socios ${x.t}`}, ${P.entero(x.f.contratos_firmados)} de ${P.entero(x.f.total)}`).join('; ')}.`
+    : '';
   return {
     herramienta: 'firmas', titulo: p.categoria ? `Firmas · ${ETIQUETA[p.categoria]}` : 'Firmas de contrato',
-    texto: `${num(f.contratos_firmados)} de ${num(f.total)} ya firmaron contrato (${f.avance}%). Anexo I firmado: ${num(anexo)}. Hay ${num(f.citas_7_dias)} ${plural(f.citas_7_dias, 'cita', 'citas')} en los próximos 7 días y ${num(f.citas_pasadas)} ${plural(f.citas_pasadas, 'cita pasada', 'citas pasadas')} sin firma.`,
-    voz: `${P.entero(f.contratos_firmados)} de ${P.entero(f.total)} ya firmaron contrato, el ${P.porcentaje(f.avance)}. Hay ${P.entero(f.citas_7_dias)} ${plural(f.citas_7_dias, 'cita', 'citas')} esta semana y ${P.entero(f.citas_pasadas)} ${plural(f.citas_pasadas, 'cita pasada', 'citas pasadas')} sin firma.`,
+    texto: `${num(f.contratos_firmados)} de ${num(f.total)} ya firmaron contrato (${f.avance}%).${desglose} Anexo I firmado: ${num(anexo)}. Hay ${num(f.citas_7_dias)} ${plural(f.citas_7_dias, 'cita', 'citas')} en los próximos 7 días y ${num(f.citas_pasadas)} ${plural(f.citas_pasadas, 'cita pasada', 'citas pasadas')} sin firma.`,
+    voz: `${P.entero(f.contratos_firmados)} de ${P.entero(f.total)} ya firmaron contrato, el ${P.porcentaje(f.avance)}.${desgloseVoz} Hay ${P.entero(f.citas_7_dias)} ${plural(f.citas_7_dias, 'cita', 'citas')} esta semana y ${P.entero(f.citas_pasadas)} ${plural(f.citas_pasadas, 'cita pasada', 'citas pasadas')} sin firma.`,
     cifras: [
       { label: 'Contratos firmados', valor: num(f.contratos_firmados), nota: `${f.avance}% del total` },
       { label: 'Anexo I firmado', valor: num(anexo) },
@@ -267,7 +278,9 @@ function hFirmas(ctx: Contexto, p: z.infer<typeof PARAMETROS.firmas>): Respuesta
       { label: 'Citas próximos 7 días', valor: num(f.citas_7_dias) },
       { label: 'Citas pasadas sin firma', valor: num(f.citas_pasadas), alerta: f.citas_pasadas > 0 },
     ],
-    grafico: { tipo: 'barras', titulo: 'Personas por etapa', unidad: 'n', datos: f.por_etapa.map(e => ({ label: e.label, valor: e.n, color: e.id === 'contrato_firmado' ? '#0f9f7a' : '#2563eb' })) },
+    grafico: porCat.length
+      ? { tipo: 'barras', titulo: 'Contratos firmados por categoría', unidad: 'n', datos: porCat.map(x => ({ label: ETIQUETA[x.t], valor: x.f.contratos_firmados, color: '#0f9f7a', nota: `de ${num(x.f.total)} (${x.f.avance}%)` })) }
+      : { tipo: 'barras', titulo: 'Personas por etapa', unidad: 'n', datos: f.por_etapa.map(e => ({ label: e.label, valor: e.n, color: e.id === 'contrato_firmado' ? '#0f9f7a' : '#2563eb' })) },
     periodo: `Al ${fCorta(ctx.hoy)}`, filtros: textoCategoria(p.categoria),
   };
 }

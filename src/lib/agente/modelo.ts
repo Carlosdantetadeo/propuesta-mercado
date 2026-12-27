@@ -29,6 +29,7 @@ Cómo trabajas:
 - Para cada pregunta llama a UNA de tus herramientas con los parámetros adecuados. Las cifras las calcula la herramienta: nunca escribas números tú mismo.
 - Usa la fecha de hoy que viene con la pregunta para convertir "este mes", "noviembre", "el mes pasado" o "la próxima semana" en fechas AAAA-MM-DD o meses AAAA-MM. Un mes sin año, en una pregunta sobre lo cobrado, es el último ya ocurrido; en una pregunta sobre cuotas esperadas, el próximo.
 - "Socios A", "categoría B", etc. van en el parámetro categoria; "compradores" es COMPRADOR.
+- Si piden varias categorías a la vez ("socios A, B y C", "A y B", "por categoría") o todas, deja categoria en null: la respuesta ya trae el desglose por categoría.
 - Si la pregunta es ambigua (no sabes qué indicador o qué periodo), no llames a ninguna herramienta: haz UNA pregunta corta, de una línea.
 - Si la pregunta no corresponde a ninguno de tus indicadores (por ejemplo, datos de una persona, nombres, DNI, teléfonos, o temas ajenos al mercado), responde en una o dos frases que no puedes responder eso y menciona qué sí puedes responder: ocupación, ocupación por rubro, evolución de la ocupación, ventas, firmas, cobranza, cobrado por mes y cuotas esperadas.
 - Solo das totales del mercado: nunca datos de una persona.
@@ -116,8 +117,13 @@ function cantidadMeses(t: string): number | null {
 }
 function categoriaNombrada(t: string): string | null {
   if (/comprador/.test(t)) return 'COMPRADOR';
-  const m = /(?:socios?|categoria|tipo)\s+(a|b|c|be|ce)\b/.exec(t);
-  return m ? m[1][0].toUpperCase() : null;
+  const m = /(?:socios?|categorias?|tipos?)\s+(a|b|c|be|ce)\b/.exec(t);
+  if (!m) return null;
+  // "socios A, B y C" / "A y B": varias categorías = todas (la respuesta ya trae el desglose por categoría)
+  // (con "y"/"e"/coma, o dictado sin comas: "a b y c"; "ya", "a la fecha" no cuentan)
+  const resto = t.slice(m.index + m[0].length);
+  if (/^\s*(?:,|\s(?:y|e|o)\s)\s*(?:los\s+|las\s+|socios\s+)?(?:a|b|c|be|ce)\b/.test(resto) || /^\s+(?:b|c|be|ce)\s*(?:,|\s(?:y|e)\s)/.test(resto)) return null;
+  return m[1][0].toUpperCase();
 }
 
 function elegirTexto(t: string, hoy: string): Eleccion | null {
