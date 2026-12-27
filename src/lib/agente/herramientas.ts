@@ -6,10 +6,11 @@ import { z } from 'zod';
 import { TIPOS, type Socio, type TipoSocio } from '../matriz/calculo';
 import { reporteCobranza, reporteCronograma } from '../matriz/reportes';
 import {
-  cobradoPorMes, cobranza, contar, ESTADOS, firmas, inicioMes, ocupacion, pct, porRubro, restarDias, serie, variacion, ventas,
+  cobradoPorMes, cobranza, contar, ESTADOS, firmas, inicioMes, numeroPuesto, ocupacion, pct, porRubro, restarDias, serie, variacion, ventas,
   type Foto, type IdEstado,
 } from '../indicadores/calculo';
 import type { DatosIndicadores } from '../indicadores/datos';
+import type { PuestoRef } from '../matriz/repo';
 import * as P from './palabras';
 
 // ------------------------------------------------------------------ tipos
@@ -119,26 +120,44 @@ export function validar(nombre: string, params: unknown): { ok: true; nombre: No
 const deCategoria = (socios: Socio[], c: TipoSocio | null) => (c ? socios.filter(s => s.tipo_socio === c) : socios);
 const textoCategoria = (c: TipoSocio | null) => (c ? ETIQUETA[c] : 'Socios y compradores');
 
+// ------------------------------------------------------------------ fuente de los puestos
+// La cifra oficial es la ULTIMA TABLA DE MERCADO de Johana (como el tablero y el informe mensual): los puestos
+// ELIMINADOS en la tabla no cuentan (1028 en el plano - eliminados = total real) y el estado sale de la tabla.
+// Sin tablas cargadas se usa el plano de la app.
+const ultimaTabla = (ctx: Contexto) => [...ctx.tablas].sort((a, b) => a.fecha.localeCompare(b.fecha)).at(-1);
+function puestosVigentes(ctx: Contexto): PuestoRef[] {
+  if (!ctx.tablaPuestos.length) return ctx.carga.puestos;
+  const t = new Map(ctx.tablaPuestos.map(x => [numeroPuesto(x.codigo), x.estado]));
+  return ctx.carga.puestos.flatMap(p => {
+    const e = t.get(numeroPuesto(p.codigo));
+    return e === 'eliminado' ? [] : [{ ...p, estado: e ?? p.estado }];
+  });
+}
+const nombreFuente = (ctx: Contexto) => { const u = ultimaTabla(ctx); return u && ctx.tablaPuestos.length ? `tabla de mercado del ${fCorta(u.fecha)}` : 'plano de la app'; };
+
 // ------------------------------------------------------------------ 1. ocupacion de hoy
 function hOcupacion(ctx: Contexto): Respuesta {
-  const c = contar(ctx.carga.puestos), o = ocupacion(c);
+  const u = ultimaTabla(ctx);
+  const c = u ?? contar(ctx.carga.puestos), o = ocupacion(c);
+  const fuente = u ? `la tabla de mercado del ${fCorta(u.fecha)}` : 'el plano';
   return {
-    herramienta: 'ocupacion', titulo: 'Ocupación del mercado hoy',
-    texto: `Hoy, según el plano, el mercado está ${o}% ocupado: ${num(c.vendidos)} de ${num(c.total)} puestos. Hay ${num(c.disponibles)} disponibles y ${num(c.bloqueados)} bloqueados.`,
+    herramienta: 'ocupacion', titulo: 'Ocupación del mercado',
+    texto: `Según ${fuente}, el mercado está ${o}% ocupado: ${num(c.vendidos)} de ${num(c.total)} puestos. Hay ${num(c.disponibles)} disponibles y ${num(c.bloqueados)} bloqueados.`,
     voz: `Hoy el mercado está ${P.porcentaje(o)} ocupado: ${P.entero(c.vendidos)} de ${P.entero(c.total)} puestos. Hay ${P.entero(c.disponibles)} disponibles y ${P.entero(c.bloqueados)} bloqueados.`,
     cifras: [
       { label: '% ocupado', valor: `${o}%` },
       ...VISIBLES.map(e => ({ label: e.label, valor: num(c[e.id]), nota: `${pct(c[e.id], c.total)}% del total` })),
     ],
     grafico: { tipo: 'barras', titulo: 'Puestos por estado', unidad: 'n', datos: VISIBLES.map(e => ({ label: e.label, valor: c[e.id], color: COLOR[e.id] })) },
-    periodo: `Hoy, ${fCorta(ctx.hoy)}`, filtros: 'Todo el mercado · fuente: plano de la app',
+    periodo: u ? `Tabla del ${fCorta(u.fecha)}` : `Hoy, ${fCorta(ctx.hoy)}`, filtros: `Todo el mercado · fuente: ${u ? 'tabla de mercado de Johana (sin puestos eliminados)' : 'plano de la app'}`,
   };
 }
 
 // ------------------------------------------------------------------ 2. ocupacion por rubro
 function hRubro(ctx: Contexto, p: z.infer<typeof PARAMETROS.ocupacion_por_rubro>): Respuesta {
-  const filas = porRubro(ctx.carga.puestos);
-  const base = { herramienta: 'ocupacion_por_rubro' as const, periodo: `Hoy, ${fCorta(ctx.hoy)}`, filtros: 'Fuente: plano de la app' };
+  const filas = porRubro(puestosVigentes(ctx));
+  const fuente = nombreFuente(ctx);
+  const base = { herramienta: 'ocupacion_por_rubro' as const, periodo: `Hoy, ${fCorta(ctx.hoy)}`, filtros: `Fuente: ${fuente}` };
   if (p.rubro) {
     const q = norm(p.rubro).replace(/S$/, '');
     const f = filas.find(x => norm(x.rubro) === norm(p.rubro!)) ?? filas.find(x => norm(x.rubro).includes(q) || q.includes(norm(x.rubro).replace(/S$/, '')));
@@ -152,7 +171,7 @@ function hRubro(ctx: Contexto, p: z.infer<typeof PARAMETROS.ocupacion_por_rubro>
       voz: `En ${f.rubro.toLowerCase()} hay ${P.entero(f.vendidos)} de ${P.entero(f.total)} puestos ocupados, el ${P.porcentaje(f.ocupacion)}.`,
       cifras: [{ label: '% ocupado', valor: `${f.ocupacion}%` }, ...VISIBLES.map(e => ({ label: e.label, valor: num(f[e.id]) }))],
       grafico: { tipo: 'barras', titulo: `Puestos de ${f.rubro.toLowerCase()} por estado`, unidad: 'n', datos: VISIBLES.map(e => ({ label: e.label, valor: f[e.id], color: COLOR[e.id] })) },
-      filtros: `Rubro: ${f.rubro} · fuente: plano de la app`,
+      filtros: `Rubro: ${f.rubro} · fuente: ${fuente}`,
     };
   }
   const orden = [...filas].sort((a, b) => b.ocupacion - a.ocupacion || b.total - a.total);
@@ -173,7 +192,7 @@ function hRubro(ctx: Contexto, p: z.infer<typeof PARAMETROS.ocupacion_por_rubro>
     ...base, titulo: 'Ocupación por rubro', texto, voz,
     cifras: lista.slice(0, 6).map(f => ({ label: f.rubro, valor: `${f.ocupacion}%`, nota: `${num(f.vendidos)} de ${num(f.total)}` })),
     grafico: { tipo: 'barras', titulo: `% ocupado por rubro${filas.length > 10 ? ` (${p.orden === 'menos' ? 'los 10 menos' : 'los 10 más'} ocupados)` : ''}`, unidad: 'pct', datos: lista.slice(0, 10).map(f => ({ label: f.rubro, valor: f.ocupacion, color: COLOR.vendidos, nota: `${num(f.vendidos)} de ${num(f.total)}` })) },
-    filtros: `Todos los rubros (${filas.length}) · fuente: plano de la app`,
+    filtros: `Todos los rubros (${filas.length}) · fuente: ${fuente}`,
   };
 }
 
@@ -221,9 +240,10 @@ function hVariacion(ctx: Contexto, p: z.infer<typeof PARAMETROS.variacion_ocupac
 // ------------------------------------------------------------------ 4. ventas
 function hVentas(ctx: Contexto, p: z.infer<typeof PARAMETROS.ventas>): Respuesta {
   const todos = ctx.carga.socios, lista = deCategoria(todos, p.categoria);
-  const v = ventas(lista, ctx.carga.puestos, ctx.carga.params);
-  const disponibles = contar(ctx.carga.puestos).disponibles;
-  const porCat = TIPOS.map(t => ({ t, v: ventas(deCategoria(todos, t), ctx.carga.puestos, ctx.carga.params) })).filter(x => x.v.total_personas);
+  const vigentes = puestosVigentes(ctx);
+  const v = ventas(lista, vigentes, ctx.carga.params);
+  const disponibles = contar(vigentes).disponibles;
+  const porCat = TIPOS.map(t => ({ t, v: ventas(deCategoria(todos, t), vigentes, ctx.carga.params) })).filter(x => x.v.total_personas);
   const quien = p.categoria ? ETIQUETA[p.categoria].toLowerCase() : `${plural(v.total_personas, 'persona', 'personas')}`;
   return {
     herramienta: 'ventas', titulo: p.categoria ? `Ventas · ${ETIQUETA[p.categoria]}` : 'Ventas',

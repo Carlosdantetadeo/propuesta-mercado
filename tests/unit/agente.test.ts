@@ -47,7 +47,7 @@ test('cifras en palabras para la voz', () => {
 
 test('las herramientas dan las mismas cifras que el tablero de ctadeo', async () => {
   const ctx = await contexto();
-  const c = contar(ctx.carga.puestos);
+  const c = ctx.tablas[ctx.tablas.length - 1];   // con tablas cargadas, la cifra oficial es la última tabla
   const o = ejecutar('ocupacion', {}, ctx);
   assert.equal(o.cifras[0].valor, `${ocupacion(c)}%`);
   assert.match(o.texto, new RegExp(`${c.vendidos.toLocaleString('es-PE')} de ${c.total.toLocaleString('es-PE')}`));
@@ -269,4 +269,22 @@ test('cobrado por mes: un mes de hace más de 3 años responde sin caerse', asyn
   const r = ejecutar('cobrado_por_mes', { meses: null, mes: '2022-01' }, ctx);
   assert.match(r.texto, /No tengo pagos registrados/);
   assert.equal(r.cifras.length, 0);
+});
+
+test('ocupación: la última tabla de mercado manda y los puestos ELIMINADOS no cuentan (1028 en el plano, 1009 reales)', async () => {
+  const ctx = await contexto();
+  // 10 puestos eliminados en la tabla y 5 que la tabla marca bloqueados
+  ctx.tablaPuestos = ctx.carga.puestos.map((p, i) => ({ codigo: p.codigo.replace('D-', 'D- '), estado: i < 10 ? 'eliminado' : i < 15 ? 'bloqueado' : p.estado }));
+  const total = ctx.carga.puestos.length - 10;
+  ctx.tablas = [{ fecha: '2026-12-22', total, vendidos: 160, disponibles: total - 160 - 25, separados: 0, bloqueados: 25 }];
+  const o = ejecutar('ocupacion', {}, ctx);
+  assert.match(o.texto, new RegExp(`de ${total} puestos`));
+  assert.match(o.texto, /tabla de mercado del 22\/12/);
+  const r = ejecutar('ocupacion_por_rubro', { rubro: null, orden: null }, ctx);
+  assert.match(r.filtros, /tabla de mercado/);
+  const totalRubros = r.cifras.reduce((a, c) => a + Number(/de (\d+)/.exec(c.nota ?? '')?.[1] ?? 0), 0);
+  assert.equal(totalRubros, total);   // 3 rubros, todos en las cifras
+  // sin tablas: se usa el plano
+  const sin = { ...ctx, tablas: [], tablaPuestos: [] };
+  assert.match(ejecutar('ocupacion', {}, sin).texto, new RegExp(`de ${ctx.carga.puestos.length} puestos`));
 });
