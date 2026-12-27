@@ -68,25 +68,25 @@ test('compradores: 12-C, 20% + 20%, co-comprador firma y contado sin cuotas', ()
 });
 
 test('dos titulares: segundo titular o conyuge que tambien es titular, en Anexo I y constancia', () => {
-  // socio A con dos personas que no son esposos (Excel: "[DNI RETIRADO] - [DNI RETIRADO]")
-  const dos = socio({ estado_civil: 'SOLTERO', cocomprador_nombre: 'SEGUNDA PERSONA', cocomprador_dni: '[DNI RETIRADO]' });
+  // socio A con dos personas que no son esposos (Excel: "70000013 - 70000014")
+  const dos = socio({ estado_civil: 'SOLTERO', cocomprador_nombre: 'SEGUNDA PERSONA', cocomprador_dni: '70000014' });
   const a = datosPlantilla(dos, P, '2026-12-17');
-  assert.deepEqual([a.nombre_anexo, a.dni_anexo], ['PERSONA DE PRUEBA y SEGUNDA PERSONA', '12345678 y [DNI RETIRADO]']);
-  assert.ok(a.comprador.includes('y SEGUNDA PERSONA con DNI No. [DNI RETIRADO]'));
+  assert.deepEqual([a.nombre_anexo, a.dni_anexo], ['PERSONA DE PRUEBA y SEGUNDA PERSONA', '12345678 y 70000014']);
+  assert.ok(a.comprador.includes('y SEGUNDA PERSONA con DNI No. 70000014'));
   // esposos que son los dos titulares: firma como conyuge y sale en el Anexo
-  const esposos = socio({ estado_civil: 'CASADA', conyuge_nombre: 'ESPOSO DE PRUEBA', conyuge_dni: '[DNI RETIRADO]', conyuge_cotitular: true });
+  const esposos = socio({ estado_civil: 'CASADA', conyuge_nombre: 'ESPOSO DE PRUEBA', conyuge_dni: '70000011', conyuge_cotitular: true });
   const e = datosPlantilla(esposos, P, '2026-12-17');
-  assert.deepEqual([e.nombre_anexo, e.dni_anexo], ['PERSONA DE PRUEBA y ESPOSO DE PRUEBA', '12345678 y [DNI RETIRADO]']);
-  assert.ok(e.comprador.includes('y su cónyuge ESPOSO DE PRUEBA con DNI No. [DNI RETIRADO]'));
+  assert.deepEqual([e.nombre_anexo, e.dni_anexo], ['PERSONA DE PRUEBA y ESPOSO DE PRUEBA', '12345678 y 70000011']);
+  assert.ok(e.comprador.includes('y su cónyuge ESPOSO DE PRUEBA con DNI No. 70000011'));
   // conyuge que solo firma (no titular): no sale en el Anexo
   const soloFirma = datosPlantilla({ ...esposos, conyuge_cotitular: false }, P, '2026-12-17');
   assert.deepEqual([soloFirma.nombre_anexo, soloFirma.dni_anexo], ['PERSONA DE PRUEBA', '12345678']);
   assert.equal(segundoTitular({ ...esposos, conyuge_cotitular: false }), null);
   // constancia de accionista con los dos
-  const html = documentoConstancias([{ id: 'x', n_orden: 50, tipo_socio: 'A', item: null, nombre: 'TITULAR UNO', dni: '[DNI RETIRADO]',
-    estado_civil: 'CASADA', nombre2: 'TITULAR DOS', dni2: '[DNI RETIRADO]', segundo_conyuge: true }], '2026-12-22', false, '/logo.png');
-  assert.ok(html.includes('a la señora <b>TITULAR UNO</b> identificada con <b>DNI N° [DNI RETIRADO]</b> y al señor <b>TITULAR DOS</b> identificado con <b>DNI N° [DNI RETIRADO]</b>, como accionistas'));
-  assert.ok(html.includes('TITULAR DOS<br>DNI: [DNI RETIRADO]'));
+  const html = documentoConstancias([{ id: 'x', n_orden: 50, tipo_socio: 'A', item: null, nombre: 'TITULAR UNO', dni: '70000012',
+    estado_civil: 'CASADA', nombre2: 'TITULAR DOS', dni2: '70000011', segundo_conyuge: true }], '2026-12-22', false, '/logo.png');
+  assert.ok(html.includes('a la señora <b>TITULAR UNO</b> identificada con <b>DNI N° 70000012</b> y al señor <b>TITULAR DOS</b> identificado con <b>DNI N° 70000011</b>, como accionistas'));
+  assert.ok(html.includes('TITULAR DOS<br>DNI: 70000011'));
   const una = documentoConstancias([{ id: 'y', n_orden: 3, tipo_socio: 'A', item: null, nombre: 'SOLA', dni: '11111111',
     estado_civil: 'SOLTERA', nombre2: null, dni2: null, segundo_conyuge: false }], '2026-12-22', false, '/logo.png');
   assert.ok(una.includes('a la señora <b>SOLA</b>') && una.includes('como accionista de') && !una.includes('firmas tres'));
