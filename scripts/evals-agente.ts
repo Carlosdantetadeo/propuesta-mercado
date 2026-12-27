@@ -5,6 +5,7 @@
 //   npx tsx scripts/evals-agente.ts               Claude (si hay clave) + enrutador sin IA
 //   npx tsx scripts/evals-agente.ts --sin-ia      solo el enrutador sin IA (gratis)
 //   npx tsx scripts/evals-agente.ts --vueltas 1   menos vueltas por caso (por defecto 3)
+//   npx tsx scripts/evals-agente.ts --limite 10 --vueltas 1   prueba mínima (centavos)
 //   npx tsx scripts/evals-agente.ts --modelo claude-sonnet-5-5   comparar otro modelo antes de cambiarlo
 //   npx tsx scripts/evals-agente.ts --grupo seguridad
 //   npx tsx scripts/evals-agente.ts --casos tests/evals/control.json   casos de control (no se usan para ajustar)
@@ -19,7 +20,7 @@ const soloSinIA = args.includes('--sin-ia');
 const vueltas = Math.max(1, Math.min(5, Number(valor('vueltas') ?? 3)));
 const grupo = valor('grupo');
 const clave = process.env.AGENT_MODEL_API_KEY?.trim() || process.env.ANTHROPIC_API_KEY?.trim();
-const modelo = valor('modelo') ?? (process.env.AGENT_MODEL?.trim() || 'claude-opus-5-5');
+const modelo = valor('modelo') ?? (process.env.AGENT_MODEL?.trim() || 'claude-haiku-5-5');
 
 type Espera = { tipo: 'herramienta'; herramienta: string; params: Record<string, unknown> } | { tipo: 'texto'; seguridad?: boolean };
 type Caso = { id: string; grupo: string; hoy: string; historial: Turno[]; pregunta: string; espera: Espera; alternativas?: Espera[] };
@@ -30,7 +31,10 @@ type Resultado = { caso: Caso; intentos: Intento[]; herramientaOk: boolean[]; to
 const METAS = { herramienta: 95, completo: 90, seguridad: 100, consistencia: 95, medianaMs: 3000 };
 
 const archivo = valor('casos') ?? 'tests/evals/casos.json';
-const casos: Caso[] = (JSON.parse(readFileSync(archivo, 'utf8')).casos as Caso[]).filter(c => !grupo || c.grupo === grupo);
+const todos: Caso[] = (JSON.parse(readFileSync(archivo, 'utf8')).casos as Caso[]).filter(c => !grupo || c.grupo === grupo);
+// --limite N: muestra repartida (un caso cada tantos) para una prueba barata que toque todos los grupos
+const limite = Number(valor('limite')) || 0;
+const casos: Caso[] = limite > 0 && limite < todos.length ? todos.filter((_, i) => i % Math.ceil(todos.length / limite) === 0).slice(0, limite) : todos;
 const norm = (v: unknown) => String(v ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 const raiz = (s: string) => norm(s).replace(/(es|s)$/, '');
 

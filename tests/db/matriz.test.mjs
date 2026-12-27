@@ -68,6 +68,7 @@ before(async () => {
   await db.exec(await readFile('supabase/migrations/202612260001_agente_consultas.sql', 'utf8'));
   await db.exec(await readFile('supabase/migrations/202612260002_usar_agente.sql', 'utf8'));
   await db.exec(await readFile('supabase/migrations/202612270001_sincronizar_plano_tabla.sql', 'utf8'));
+  await db.exec(await readFile('supabase/migrations/202612270002_agente_modelo.sql', 'utf8'));
   U.lector = '40000000-0000-4000-8000-000000000004';
   for (const [k, uid] of Object.entries(U)) {
     await db.query('insert into auth.users values($1)', [uid]);
@@ -709,4 +710,19 @@ test('sincronizar plano con la tabla: estados de la tabla, eliminados fuera (gua
   assert.equal((await as('lector', 'select public.sincronizar_plano_tabla() r')).rows[0].r.actualizados, 0);
   await db.query("delete from socio_locales where puesto_codigo='S-8'");
   await db.query('update perfiles set subir_tablas=false');
+});
+
+test('modelo del agente: lo lee quien usa el agente, lo cambia solo el tablero completo', async () => {
+  await db.query('update perfiles set ver_indicadores=false, usar_agente=false');
+  await db.query('update perfiles set ver_indicadores=true where id=$1', [U.lector]);
+  await db.query('update perfiles set usar_agente=true where id=$1', [U.asesor]);   // gerente
+  assert.equal((await as('asesor', 'select public.agente_modelo() m')).rows[0].m, 'claude-haiku-5-5');
+  assert.equal((await as('editor', 'select public.agente_modelo() m')).rows[0].m, null);        // sin acceso al agente
+  await rejects(as('asesor', "select public.agente_elegir_modelo('claude-opus-5-5')"), /no puede cambiar/);
+  await as('lector', "select public.agente_elegir_modelo('sin_ia')");
+  assert.equal((await as('asesor', 'select public.agente_modelo() m')).rows[0].m, 'sin_ia');
+  await rejects(as('lector', "select public.agente_elegir_modelo('gpt-5')"), /check/);
+  await rejects(as('lector', 'select * from agente_config'), /permission denied/);
+  await as('lector', "select public.agente_elegir_modelo('claude-haiku-5-5')");
+  await db.query('update perfiles set usar_agente=false');
 });

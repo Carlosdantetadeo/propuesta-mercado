@@ -67,6 +67,7 @@
 .uso{max-width:1000px;margin:0 auto;padding:0 14px 40px}
 .uso h2{font-size:15px;margin:22px 0 8px}.uso h2 small{font-weight:500;color:var(--muted);font-size:12px}
 .uso-msg,.uso-nota{color:var(--muted);font-size:13px}
+.uso-modelo{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0;padding:12px;border:1px solid var(--line,#ddd);border-radius:10px}.uso-modelo select{padding:6px 8px;border-radius:8px;font:inherit}.uso-modelo p,.uso-modelo div{flex-basis:100%;margin:0}
 .uso-filtros{display:flex;gap:6px;margin:12px 0}
 .uso-filtros button[aria-pressed=true]{background:var(--brand);border-color:var(--brand);color:#fff}
 .uso-barras{display:grid;gap:6px}

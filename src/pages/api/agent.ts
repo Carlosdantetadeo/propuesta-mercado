@@ -36,7 +36,11 @@ export const POST: APIRoute = async ({ request }) => {
   const { data: usuario } = await sb.auth.getUser(token);
   if (!usuario.user) return json({ error: 'Tu sesión venció. Vuelve a iniciar sesión.' }, 401);
 
-  const claude = env('AGENT_MODEL_API_KEY') ?? env('ANTHROPIC_API_KEY');
+  const clave = env('AGENT_MODEL_API_KEY') ?? env('ANTHROPIC_API_KEY');
+  // modelo elegido en "Uso del agente" (agente_config); sin la migracion, el de la variable o Haiku
+  const elegido = clave ? await sb.rpc('agente_modelo').then(r => (r.error ? null : (r.data as string | null)), () => null) : null;
+  const modelo = elegido ?? env('AGENT_MODEL') ?? 'claude-haiku-5-5';
+  const claude = clave && modelo !== 'sin_ia' ? clave : undefined;
   const groq = env('GROQ_API_KEY');
   const google = env('GOOGLE_CREDENTIALS_JSON'), googleLocal = env('GOOGLE_APPLICATION_CREDENTIALS');
   try {
@@ -46,7 +50,7 @@ export const POST: APIRoute = async ({ request }) => {
       limite: () => limite(usuario.user!.id),
       transcribir: groq ? (a, t) => transcribir(a, t, { apiKey: groq, model: env('GROQ_STT_MODEL') ?? 'whisper-large-v3-turbo' }) : undefined,
       elegir: claude
-        ? (p, h, hoy) => elegirConClaude(p, h, hoy, { apiKey: claude, model: env('AGENT_MODEL') ?? 'claude-opus-5-5' })
+        ? (p, h, hoy) => elegirConClaude(p, h, hoy, { apiKey: claude, model: modelo })
         : async (p, h, hoy) => elegirSinIA(p, hoy, h),
       modo: claude ? 'ia' : 'sin_ia',
       datos: () => leerIndicadores(sb),

@@ -29,6 +29,19 @@ import '../../styles/agente.css';
         <button type="button" class="btn sm" data-dias="30" aria-pressed="true">30 días</button>
         <button type="button" class="btn sm" data-dias="90">90 días</button>
       </div>
+      <div class="uso-modelo">
+        <label for="uso-modelo-sel"><b>Modelo del agente</b></label>
+        <select id="uso-modelo-sel">
+          <option value="sin_ia">Sin IA (gratis, palabras clave)</option>
+          <option value="claude-haiku-5-5">Claude Haiku (recomendado: rápido y barato)</option>
+          <option value="claude-sonnet-5-5">Claude Sonnet (más caro)</option>
+          <option value="claude-opus-5-5">Claude Opus (el más caro)</option>
+        </select>
+        <button id="uso-modelo-guardar" type="button" class="btn sm green">Guardar</button>
+        <span id="uso-modelo-msg" class="uso-nota"></span>
+        <p class="uso-nota">Se aplica desde la siguiente pregunta. Si la clave de Claude no está en el servidor, el agente responde sin IA.</p>
+        <div id="uso-por-modelo" class="uso-nota"></div>
+      </div>
       <div id="uso-cifras" class="ag-cifras"></div>
       <h2>Preguntas por indicador</h2>
       <div id="uso-barras" class="uso-barras"></div>

@@ -40,6 +40,14 @@ function pintar(dias: number) {
   $('uso-todas').innerHTML = cs.length
     ? cs.map(c => `<tr${paraRevisar(c) ? ' class="uso-fila-mal"' : ''}><td>${fecha(c.creado)}</td><td>${c.por_voz ? '🎤 ' : ''}${esc(c.pregunta)}</td><td>${entendio(c)}</td><td>${c.valoracion === 1 ? '👍' : c.valoracion === -1 ? '👎' : ''}</td><td>${c.ms === null ? '' : `${(c.ms / 1000).toFixed(1)} s`}</td></tr>`).join('')
     : '<tr><td colspan="5">Sin preguntas en este periodo.</td></tr>';
+  const porModelo = new Map<string, { n: number; costo: number }>();
+  for (const c of cs) {
+    const k = c.modo === 'ia' ? (c.modelo ?? 'Claude') : 'Sin IA';
+    const x = porModelo.get(k) ?? { n: 0, costo: 0 }; x.n++; x.costo += Number(c.costo_usd) || 0; porModelo.set(k, x);
+  }
+  $('uso-por-modelo').innerHTML = porModelo.size
+    ? 'En este periodo: ' + [...porModelo].map(([k, x]) => `<b>${esc(k)}</b> ${x.n} preguntas · ${usd(x.costo)}`).join(' — ')
+    : '';
   ($('uso-descargar') as HTMLButtonElement).disabled = !r.revisar.length;
   ($('uso-descargar') as HTMLButtonElement).onclick = () => {
     const hoy = diaLima(new Date().toISOString());
@@ -67,5 +75,19 @@ async function iniciar() {
     pintar(Number(b.dataset.dias));
   }));
   pintar(30);
+  void selectorModelo();
+}
+
+async function selectorModelo() {
+  const sel = $('uso-modelo-sel') as HTMLSelectElement, btn = $('uso-modelo-guardar') as HTMLButtonElement, msg = $('uso-modelo-msg');
+  const { data, error } = await supabase!.rpc('agente_modelo');
+  if (error) { msg.textContent = 'Falta aplicar la migración del selector de modelo en Supabase.'; sel.disabled = btn.disabled = true; return; }
+  sel.value = (data as string | null) ?? 'claude-haiku-5-5';
+  btn.onclick = async () => {
+    btn.disabled = true; msg.textContent = 'Guardando…';
+    const r = await supabase!.rpc('agente_elegir_modelo', { p_modelo: sel.value });
+    btn.disabled = false;
+    msg.textContent = r.error ? `No se pudo guardar: ${r.error.message}` : 'Guardado ✔';
+  };
 }
 iniciar();
