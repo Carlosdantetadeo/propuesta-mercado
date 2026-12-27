@@ -188,8 +188,25 @@ $('btn-guardar').addEventListener('click', async () => {
   const d = data as any;
   baseGuardada = { tabla: nueva!.tabla, fecha: d.fecha, archivo: d.archivo };
   pintarBase();
-  $('res-info').innerHTML = `Guardado el corte del <b>${ddmm(d.fecha)}</b>: ${n(d.vendidos)} vendidos de ${n(d.total)}. Ya se ve en el tablero.`;
-  toast('Tabla guardada en el historial');
+  $('res-info').innerHTML = `Guardado el corte del <b>${ddmm(d.fecha)}</b>: ${n(d.vendidos)} vendidos de ${n(d.total)}. Actualizando el plano…`;
+  // el panel de Puestos (fuente del tablero y del agente) queda igual a la tabla; los eliminados salen del plano
+  const sync = await supabase!.rpc('sincronizar_plano_tabla');
+  if (sync.error) {
+    $('res-info').innerHTML = `Guardado el corte del <b>${ddmm(d.fecha)}</b>, pero <b>no se pudo actualizar el plano</b>: ${esc(sync.error.message)}`;
+    toast('Tabla guardada; el plano no se actualizó');
+    return;
+  }
+  const r = sync.data as any, pl = r.plano;
+  const avisosPlano = [
+    r.omitidos_separados.length ? `${r.omitidos_separados.length} separados en la app no se tocaron (${esc(r.omitidos_separados.join(', '))})` : '',
+    r.omitidos_en_matriz.length ? `${r.omitidos_en_matriz.length} eliminados siguen asignados en la matriz y no se borraron (${esc(r.omitidos_en_matriz.join(', '))}): corrígelos en la matriz y vuelve a guardar` : '',
+    r.no_estan_en_la_tabla.length ? `${r.no_estan_en_la_tabla.length} puestos del plano no están en la tabla (${esc(r.no_estan_en_la_tabla.join(', '))})` : '',
+  ].filter(Boolean);
+  $('res-info').innerHTML = `Guardado el corte del <b>${ddmm(d.fecha)}</b> y <b>plano actualizado</b>: ${n(r.actualizados)} puestos cambiaron de estado y ${n(r.eliminados)} eliminados salieron del plano. ` +
+    `Plano ahora: <b>${n(pl.vendidos)} ocupados · ${n(pl.disponibles)} disponibles · ${n(pl.bloqueados)} bloqueados${pl.separados ? ` · ${n(pl.separados)} separados` : ''} = ${n(pl.total)}</b>.` +
+    (avisosPlano.length ? `<br>⚠️ ${avisosPlano.join('<br>⚠️ ')}` : '');
+  toast('Tabla guardada y plano actualizado');
+  show('liberar-card', false);   // ya no hay nada que liberar a mano: el plano quedó igual a la tabla
 });
 
 $('login-form').addEventListener('submit', async e => {

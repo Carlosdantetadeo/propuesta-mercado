@@ -6,11 +6,10 @@ import { z } from 'zod';
 import { TIPOS, type Socio, type TipoSocio } from '../matriz/calculo';
 import { reporteCobranza, reporteCronograma } from '../matriz/reportes';
 import {
-  cobradoPorMes, cobranza, contar, ESTADOS, firmas, inicioMes, numeroPuesto, ocupacion, pct, porRubro, restarDias, serie, variacion, ventas,
+  cobradoPorMes, cobranza, contar, ESTADOS, firmas, inicioMes, ocupacion, pct, porRubro, restarDias, serie, variacion, ventas,
   type Foto, type IdEstado,
 } from '../indicadores/calculo';
 import type { DatosIndicadores } from '../indicadores/datos';
-import type { PuestoRef } from '../matriz/repo';
 import * as P from './palabras';
 
 // ------------------------------------------------------------------ tipos
@@ -121,42 +120,31 @@ const deCategoria = (socios: Socio[], c: TipoSocio | null) => (c ? socios.filter
 const textoCategoria = (c: TipoSocio | null) => (c ? ETIQUETA[c] : 'Socios y compradores');
 
 // ------------------------------------------------------------------ fuente de los puestos
-// La cifra oficial es la ULTIMA TABLA DE MERCADO de Johana (como el tablero y el informe mensual): los puestos
-// ELIMINADOS en la tabla no cuentan (1028 en el plano - eliminados = total real) y el estado sale de la tabla.
-// Sin tablas cargadas se usa el plano de la app.
-const ultimaTabla = (ctx: Contexto) => [...ctx.tablas].sort((a, b) => a.fecha.localeCompare(b.fecha)).at(-1);
-function puestosVigentes(ctx: Contexto): PuestoRef[] {
-  if (!ctx.tablaPuestos.length) return ctx.carga.puestos;
-  const t = new Map(ctx.tablaPuestos.map(x => [numeroPuesto(x.codigo), x.estado]));
-  return ctx.carga.puestos.flatMap(p => {
-    const e = t.get(numeroPuesto(p.codigo));
-    return e === 'eliminado' ? [] : [{ ...p, estado: e ?? p.estado }];
-  });
-}
-const nombreFuente = (ctx: Contexto) => { const u = ultimaTabla(ctx); return u && ctx.tablaPuestos.length ? `tabla de mercado del ${fCorta(u.fecha)}` : 'plano de la app'; };
+// Fuente ÚNICA: el panel de Puestos (/admin/puestos, tabla public.puestos). Al guardar cada tabla de mercado en
+// Tablas de mercado, el panel queda igual a la tabla (sincronizar_plano_tabla): los ELIMINADOS salen y el estado
+// es el de la tabla. Ocupados + disponibles + bloqueados = total.
+const FUENTE = 'panel de Puestos (actualizado con la tabla de mercado)';
 
 // ------------------------------------------------------------------ 1. ocupacion de hoy
 function hOcupacion(ctx: Contexto): Respuesta {
-  const u = ultimaTabla(ctx);
-  const c = u ?? contar(ctx.carga.puestos), o = ocupacion(c);
-  const fuente = u ? `la tabla de mercado del ${fCorta(u.fecha)}` : 'el plano';
+  const c = contar(ctx.carga.puestos), o = ocupacion(c);
   return {
-    herramienta: 'ocupacion', titulo: 'Ocupación del mercado',
-    texto: `Según ${fuente}, el mercado está ${o}% ocupado: ${num(c.vendidos)} de ${num(c.total)} puestos. Hay ${num(c.disponibles)} disponibles y ${num(c.bloqueados)} bloqueados.`,
+    herramienta: 'ocupacion', titulo: 'Ocupación del mercado hoy',
+    texto: `Hoy el mercado está ${o}% ocupado: ${num(c.vendidos)} de ${num(c.total)} puestos. Hay ${num(c.disponibles)} disponibles y ${num(c.bloqueados)} bloqueados.`,
     voz: `Hoy el mercado está ${P.porcentaje(o)} ocupado: ${P.entero(c.vendidos)} de ${P.entero(c.total)} puestos. Hay ${P.entero(c.disponibles)} disponibles y ${P.entero(c.bloqueados)} bloqueados.`,
     cifras: [
       { label: '% ocupado', valor: `${o}%` },
       ...VISIBLES.map(e => ({ label: e.label, valor: num(c[e.id]), nota: `${pct(c[e.id], c.total)}% del total` })),
     ],
     grafico: { tipo: 'barras', titulo: 'Puestos por estado', unidad: 'n', datos: VISIBLES.map(e => ({ label: e.label, valor: c[e.id], color: COLOR[e.id] })) },
-    periodo: u ? `Tabla del ${fCorta(u.fecha)}` : `Hoy, ${fCorta(ctx.hoy)}`, filtros: `Todo el mercado · fuente: ${u ? 'tabla de mercado de Johana (sin puestos eliminados)' : 'plano de la app'}`,
+    periodo: `Hoy, ${fCorta(ctx.hoy)}`, filtros: `Todo el mercado · fuente: ${FUENTE}`,
   };
 }
 
 // ------------------------------------------------------------------ 2. ocupacion por rubro
 function hRubro(ctx: Contexto, p: z.infer<typeof PARAMETROS.ocupacion_por_rubro>): Respuesta {
-  const filas = porRubro(puestosVigentes(ctx));
-  const fuente = nombreFuente(ctx);
+  const filas = porRubro(ctx.carga.puestos);
+  const fuente = FUENTE;
   const base = { herramienta: 'ocupacion_por_rubro' as const, periodo: `Hoy, ${fCorta(ctx.hoy)}`, filtros: `Fuente: ${fuente}` };
   if (p.rubro) {
     const q = norm(p.rubro).replace(/S$/, '');
@@ -175,7 +163,7 @@ function hRubro(ctx: Contexto, p: z.infer<typeof PARAMETROS.ocupacion_por_rubro>
     };
   }
   const orden = [...filas].sort((a, b) => b.ocupacion - a.ocupacion || b.total - a.total);
-  if (!orden.length) return { ...base, titulo: 'Ocupación por rubro', texto: 'No hay puestos con rubro en el plano.', voz: 'No hay puestos con rubro en el plano.', cifras: [] };
+  if (!orden.length) return { ...base, titulo: 'Ocupación por rubro', texto: 'No hay puestos con rubro en el panel de Puestos.', voz: 'No hay puestos con rubro en el panel de Puestos.', cifras: [] };
   const mas = orden[0], menos = orden[orden.length - 1];
   const lista = p.orden === 'menos' ? [...orden].reverse() : orden;
   const texto = p.orden === 'menos'
@@ -240,7 +228,7 @@ function hVariacion(ctx: Contexto, p: z.infer<typeof PARAMETROS.variacion_ocupac
 // ------------------------------------------------------------------ 4. ventas
 function hVentas(ctx: Contexto, p: z.infer<typeof PARAMETROS.ventas>): Respuesta {
   const todos = ctx.carga.socios, lista = deCategoria(todos, p.categoria);
-  const vigentes = puestosVigentes(ctx);
+  const vigentes = ctx.carga.puestos;
   const v = ventas(lista, vigentes, ctx.carga.params);
   const disponibles = contar(vigentes).disponibles;
   const porCat = TIPOS.map(t => ({ t, v: ventas(deCategoria(todos, t), vigentes, ctx.carga.params) })).filter(x => x.v.total_personas);

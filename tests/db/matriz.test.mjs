@@ -67,6 +67,7 @@ before(async () => {
   await db.exec(await readFile('supabase/migrations/202612240003_carga_ultima.sql', 'utf8'));
   await db.exec(await readFile('supabase/migrations/202612260001_agente_consultas.sql', 'utf8'));
   await db.exec(await readFile('supabase/migrations/202612260002_usar_agente.sql', 'utf8'));
+  await db.exec(await readFile('supabase/migrations/202612270001_sincronizar_plano_tabla.sql', 'utf8'));
   U.lector = '40000000-0000-4000-8000-000000000004';
   for (const [k, uid] of Object.entries(U)) {
     await db.query('insert into auth.users values($1)', [uid]);
@@ -669,4 +670,43 @@ test('usar agente (gerente): usa el agente y lee sus datos, pero no el registro 
   // la cuenta sin ningún permiso sigue sin acceso
   await rejects(as('editor', "select public.agente_registrar('x',false,'texto',null,null,'sin_ia',null,1,null,null,null)"), /sin permiso/);
   await db.query('update perfiles set usar_agente=false');
+});
+
+test('sincronizar plano con la tabla: estados de la tabla, eliminados fuera (guardados), separados y matriz se respetan', async () => {
+  await db.query('update perfiles set subir_tablas=false, usar_agente=false, ver_indicadores=false');
+  await db.query('update perfiles set subir_tablas=true where id=$1', [U.lector]);
+  // plano de prueba: numeros 7, 8, 777, 778, 779 (sin repetir)
+  await db.query("insert into puestos(codigo,area,estado) values ('S-7',9,'disponible'),('S-8',9,'vendido'),('S-777',9,'vendido'),('S-778',9,'separado'),('S-779',9,'disponible')");
+  await db.query("insert into socio_locales(socio_id,orden,puesto_codigo,precio) values ($1,5,'S-8',1000)", [S1]);
+  // tabla: 7 y 8 eliminados, 777 disponible, 778 disponible (pero en el plano esta separado), 779 bloqueado
+  const fila = (numero, estado) => ({ numero, codigo: `S-${numero}`, original: `S-${numero}`, m2: '9', rubro: 'CARNE', precio: 1, estado, status: '', nombres: '', apellidos: '', referencia: '' });
+  const repetidos = (await db.query('select public.numero_puesto(codigo) n from puestos group by 1 having count(*)>1')).rows.map(r => r.n);
+  const usados = new Set((await db.query('select public.numero_puesto(codigo) n from puestos')).rows.map(r => r.n));
+  const filas = [fila(7, 'eliminado'), fila(8, 'eliminado'), fila(777, 'disponible'), fila(778, 'disponible'), fila(779, 'bloqueado')];
+  for (let n = 1; filas.length < 1000; n++) if (!usados.has(n) && ![7, 8, 777, 778, 779].includes(n)) filas.push(fila(n, 'disponible'));
+  assert.deepEqual(repetidos, []);
+  await db.exec("delete from ocupacion_tablas where fecha >= '2026-12-26'");
+  await as('lector', 'select tabla_mercado_guardar($1,$2,$3,$4)', ['2026-12-26', 'TABLA 26-12.xlsx', JSON.stringify(filas), '[]']);
+  // sin permiso
+  await rejects(as('asesor', 'select public.sincronizar_plano_tabla()'), /no puede actualizar el plano/);
+  const r = (await as('lector', 'select public.sincronizar_plano_tabla() r')).rows[0].r;
+  const estado = async c => (await db.query('select estado, motivo_bloqueo from puestos where codigo=$1', [c])).rows[0];
+  assert.equal((await estado('S-777')).estado, 'disponible');
+  assert.equal((await estado('S-778')).estado, 'separado');          // separacion de la app: no se toca
+  assert.deepEqual(await estado('S-779'), { estado: 'bloqueado', motivo_bloqueo: 'Bloqueado en la tabla de mercado del 26-12-2026' });
+  assert.equal(await estado('S-7'), undefined);                       // eliminado: fuera del plano
+  assert.equal((await estado('S-8')).estado, 'vendido');              // sigue en la matriz: no se borra
+  assert.deepEqual(r.omitidos_separados, ['S-778']);
+  assert.deepEqual(r.omitidos_en_matriz, ['S-8']);
+  assert.equal(r.eliminados, 1);
+  const g = (await db.query("select fila->>'estado' estado, tabla_fecha::text f, historial ? 'auditoria' h from puestos_eliminados where codigo='S-7'")).rows[0];
+  assert.deepEqual(g, { estado: 'disponible', f: '2026-12-26', h: true });
+  // el cambio queda en el historial del puesto
+  assert.equal((await db.query("select accion from auditoria a join puestos p on p.id=a.puesto_id where p.codigo='S-777' order by a.id desc limit 1")).rows[0].accion, 'sincronizar_tabla');
+  // nadie lee puestos_eliminados desde la app
+  await rejects(as('lector', 'select * from puestos_eliminados'), /permission denied/);
+  // volver a sincronizar no cambia nada
+  assert.equal((await as('lector', 'select public.sincronizar_plano_tabla() r')).rows[0].r.actualizados, 0);
+  await db.query("delete from socio_locales where puesto_codigo='S-8'");
+  await db.query('update perfiles set subir_tablas=false');
 });
