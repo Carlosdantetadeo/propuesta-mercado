@@ -57,7 +57,6 @@ async function entrar() {
   }
   show('login', false); show('app'); pintarVoz();
   // Indicadores y "Uso del agente" solo para el tablero completo; el gerente (usar_agente) solo ve el agente
-  supabase!.rpc('ver_registro_agente').then(({ data: completo }) => { show('btn-ind', completo === true); show('btn-uso', completo === true); });
 }
 
 $('login-form').addEventListener('submit', async e => {

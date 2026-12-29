@@ -4,6 +4,7 @@
 // voz o texto; responde con voz, texto, cifras y un grafico. Solo totales, sin datos personales.
 import '../styles/admin.css';
 import '../styles/agente.css';
+import AppShell from '../components/shell/AppShell.astro';
 ---
 <!doctype html>
 <html lang="es">
@@ -25,6 +26,7 @@ import '../styles/agente.css';
   <title>Agente de indicadores · PROMASA</title>
 </head>
 <body class="ag-body">
+  <AppShell gate="app" solo="admin" />
   <div id="login" class="login" hidden>
     <form id="login-form" class="card">
       <div class="brand" style="margin-bottom:14px">PROMASA <small>Agente de indicadores</small></div>
@@ -42,8 +44,6 @@ import '../styles/agente.css';
       <div class="brand">PROMASA <small>Agente de indicadores</small></div>
       <div class="ag-acciones">
         <button id="btn-voz" class="btn sm" type="button" aria-pressed="true" title="Activar o desactivar la respuesta hablada">🔊 Voz</button>
-        <a id="btn-ind" class="btn sm" href="/admin/indicadores" hidden>Indicadores</a>
-        <a id="btn-uso" class="btn sm" href="/agente/uso" hidden title="Qué se preguntó y qué se marcó con 👎">Uso</a>
         <button id="btn-salir" class="btn sm" type="button">Salir</button>
       </div>
     </header>

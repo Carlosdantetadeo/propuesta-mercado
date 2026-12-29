@@ -1,5 +1,6 @@
 ---
 import PlanoApp from '../components/plano/MarketMap.astro';
+import AppShell from '../components/shell/AppShell.astro';
 ---
 <!doctype html>
 <html lang="es">
@@ -12,5 +13,5 @@ import PlanoApp from '../components/plano/MarketMap.astro';
     <link rel="apple-touch-icon" href="/brand/favicon-180.png" />
     <title>Plano de puestos · PROMASA Naranjal</title>
   </head>
-  <body><PlanoApp /></body>
+  <body><AppShell gate="market-app" solo="admin" /><PlanoApp /></body>
 </html>

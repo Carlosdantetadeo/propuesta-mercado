@@ -6,8 +6,8 @@
 import '../../styles/shell.css';
 import { MENU, esGrupo, type Icono } from '../../lib/shell/menu';
 
-interface Props { gate?: string }
-const { gate = 'dash' } = Astro.props;
+interface Props { gate?: string; solo?: 'admin' }   // solo='admin': la barra sale solo a administradores (Plano)
+const { gate = 'dash', solo } = Astro.props;
 
 // Íconos de trazo (24x24), dibujados para esta app.
 const ICONOS: Record<Icono | 'chevron' | 'menu' | 'contraer', string> = {
@@ -31,7 +31,7 @@ const svg = (n: keyof typeof ICONOS, cls = 'shell-icono') =>
 <a class="shell-saltar" href={`#${gate}`}>Saltar al contenido</a>
 <button class="shell-hamburguesa" id="shell-abrir" type="button" aria-label="Abrir menú" aria-controls="shell" aria-expanded="false" hidden set:html={svg('menu')} />
 <div class="shell-fondo" id="shell-fondo" hidden></div>
-<aside class="shell" id="shell" aria-label="Menú principal" data-gate={gate} hidden>
+<aside class="shell" id="shell" aria-label="Menú principal" data-gate={gate} data-solo={solo} hidden>
   <div class="shell-cab">
     <a class="shell-logo" id="shell-logo" href="/plano" aria-label="PROMASA, ir al inicio"><span class="shell-logo-m" aria-hidden="true">P</span><span class="shell-texto">PROMASA</span></a>
   </div>

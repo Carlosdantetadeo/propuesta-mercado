@@ -1,7 +1,7 @@
 // Comportamiento de la barra lateral (src/components/shell/AppShell.astro): permisos por cuenta, opción
 // activa, contraer/expandir recordado, submenú flotante, teclado y panel deslizable en móvil.
 import { supabase } from '../supabase';
-import { OPCIONES, activa, inicio, type Opcion, type Perfil } from './menu';
+import { OPCIONES, activa, esAdministrador, inicio, type Opcion, type Perfil } from './menu';
 
 const CLAVE = 'shell-colapsado';
 const html = document.documentElement;
@@ -39,7 +39,8 @@ function marcarActiva() {
 
 // ------------------------------------------------------------------ mostrar solo con sesión y contenido visible
 function actualizar() {
-  const visible = !!perfil && (!gate || !gate.hidden);
+  const permitido = !!perfil && (shell.dataset.solo !== 'admin' || esAdministrador(perfil));
+  const visible = permitido && (!gate || !gate.hidden);
   shell.hidden = !visible;
   abrir.hidden = !visible;
   html.classList.toggle('shell-on', visible);

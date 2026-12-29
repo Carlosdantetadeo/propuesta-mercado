@@ -66,7 +66,7 @@ html.shell-on.shell-mini body{padding-left:var(--shell-mini)}
   .shell{width:min(84vw,280px);transform:translateX(-102%);transition:transform .2s ease;box-shadow:none}
   html.shell-abierto .shell{transform:none;box-shadow:0 0 40px #0007}
   .shell-hamburguesa{position:fixed;left:10px;top:10px;z-index:55;display:grid;place-items:center;width:40px;height:40px;border:1px solid var(--line,#e5eae2);border-radius:10px;background:#fff;color:var(--ink,#162019);cursor:pointer;box-shadow:0 2px 8px #16201914}
-  html.shell-on header.top,html.shell-on .ag-top{padding-left:52px}
+  html.shell-on header.top,html.shell-on .ag-top,html.shell-on .market-header{padding-left:56px}
   .shell-nav{overflow-y:auto}
   .shell-fondo{position:fixed;inset:0;z-index:58;background:#0b100d73}
   .shell-flyout{position:static;min-width:0;margin:2px 0 6px 32px;background:none;border:0;box-shadow:none;padding:0!important}

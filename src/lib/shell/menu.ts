@@ -40,6 +40,9 @@ export const MENU: Seccion[] = [
   ] },
 ];
 
+/** En el Plano (pantalla pública) la barra sale solo a administradores; asesores, comerciales y visitantes ven el plano como siempre. */
+export const esAdministrador = (p: Perfil) => p.rol === 'admin' || p.acceso_gestion === 'superadmin' || !!p.ver_indicadores;
+
 export const esGrupo = (e: Entrada): e is Grupo => 'opciones' in e;
 
 /** Inicio = la primera pantalla principal que la cuenta puede abrir (ctadeo: Indicadores; admin: Puestos; comercial: Documentos). */

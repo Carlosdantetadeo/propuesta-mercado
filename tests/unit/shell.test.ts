@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MENU, OPCIONES, activa, esGrupo, inicio, type Perfil } from '../../src/lib/shell/menu';
+import { MENU, OPCIONES, activa, esAdministrador, esGrupo, inicio, type Perfil } from '../../src/lib/shell/menu';
 
 const visibles = (p: Perfil) => MENU.flatMap(s => s.entradas.flatMap(e => esGrupo(e) ? e.opciones : [e])).filter(o => o.puede(p)).map(o => o.id);
 
@@ -26,4 +26,13 @@ test('opción activa según la ruta', () => {
   assert.equal(activa('/agente/uso'), 'uso');
   assert.equal(activa('/'), 'plano');
   assert.equal(activa('/recursos'), null);
+});
+
+test('en el Plano la barra sale solo a administradores', () => {
+  assert.ok(esAdministrador({ rol: 'admin' }));
+  assert.ok(esAdministrador({ acceso_gestion: 'superadmin' }));
+  assert.ok(esAdministrador({ rol: 'asesor', ver_indicadores: true }));   // ctadeo
+  assert.ok(!esAdministrador({ rol: 'asesor', acceso_gestion: 'comercial' }));
+  assert.ok(!esAdministrador({ rol: 'lector' }));
+  assert.ok(!esAdministrador({ usar_agente: true }));
 });
