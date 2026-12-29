@@ -1,0 +1,73 @@
+---
+// Barra lateral de la app (app shell): fija a la izquierda, contraíble (solo íconos con tooltip), submenús
+// flotantes, panel deslizable en móvil. Se pone como primer hijo de <body> en cada pantalla con sesión.
+// Aparece solo cuando el contenido de la pantalla (gate, por defecto #dash) está visible, es decir, después
+// del ingreso; las pantallas de login y 2FA quedan igual. Lógica en src/lib/shell/app.ts.
+import '../../styles/shell.css';
+import { MENU, esGrupo, type Icono } from '../../lib/shell/menu';
+
+interface Props { gate?: string }
+const { gate = 'dash' } = Astro.props;
+
+// Íconos de trazo (24x24), dibujados para esta app.
+const ICONOS: Record<Icono | 'chevron' | 'menu' | 'contraer', string> = {
+  inicio: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h5v-6h4v6h5V9.5"/>',
+  plano: '<path d="M9 4 3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/>',
+  puestos: '<rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/>',
+  tablas: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9.5h18M3 15h18M9 9.5V20"/>',
+  matriz: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c2 .8 3.2 2.5 3.5 5.2"/>',
+  documentos: '<path d="M14 3H6.5A1.5 1.5 0 0 0 5 4.5v15A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M14 3v5h5M8.5 13h7M8.5 17h7"/>',
+  firmas: '<path d="M3 20h18"/><path d="M15.5 4.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4z"/>',
+  indicadores: '<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>',
+  agente: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/>',
+  chevron: '<path d="m9 6 6 6-6 6"/>',
+  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  contraer: '<path d="m15 6-6 6 6 6"/>',
+};
+const svg = (n: keyof typeof ICONOS, cls = 'shell-icono') =>
+  `<svg class="${cls}" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICONOS[n]}</svg>`;
+---
+<script is:inline>try{if(localStorage.getItem('shell-colapsado')==='1')document.documentElement.classList.add('shell-mini')}catch(e){}</script>
+<a class="shell-saltar" href={`#${gate}`}>Saltar al contenido</a>
+<button class="shell-hamburguesa" id="shell-abrir" type="button" aria-label="Abrir menú" aria-controls="shell" aria-expanded="false" hidden set:html={svg('menu')} />
+<div class="shell-fondo" id="shell-fondo" hidden></div>
+<aside class="shell" id="shell" aria-label="Menú principal" data-gate={gate} hidden>
+  <div class="shell-cab">
+    <a class="shell-logo" id="shell-logo" href="/plano" aria-label="PROMASA, ir al inicio"><span class="shell-logo-m" aria-hidden="true">P</span><span class="shell-texto">PROMASA</span></a>
+  </div>
+  <nav class="shell-nav" aria-label="Principal">
+    <ul class="shell-lista">
+      <li><a class="shell-item" id="shell-inicio" data-id="inicio" data-label="Inicio" href="/plano"><Fragment set:html={svg('inicio')} /><span class="shell-texto">Inicio</span></a></li>
+    </ul>
+    {MENU.map(sec => (
+      <div class="shell-seccion">
+        <p class="shell-titulo"><span class="shell-texto">{sec.titulo}</span></p>
+        <ul class="shell-lista">
+          {sec.entradas.map(e => esGrupo(e) ? (
+            <li class="shell-grupo" data-perm={e.id} hidden>
+              <button class="shell-item" type="button" data-grupo={e.id} data-label={e.texto} aria-expanded="false" aria-controls={`shell-fly-${e.id}`}>
+                <Fragment set:html={svg(e.icono)} /><span class="shell-texto">{e.texto}</span><Fragment set:html={svg('chevron', 'shell-chevron')} />
+              </button>
+              <ul class="shell-flyout" id={`shell-fly-${e.id}`} hidden>
+                <li class="shell-fly-titulo" aria-hidden="true">{e.texto}</li>
+                {e.opciones.map(o => (
+                  <li data-perm={o.id} hidden><a class="shell-subitem" data-id={o.id} href={o.href}>{o.texto}</a></li>
+                ))}
+              </ul>
+            </li>
+          ) : (
+            <li data-perm={e.id} hidden>
+              <a class="shell-item" data-id={e.id} data-label={e.texto} href={e.href}><Fragment set:html={svg(e.icono)} /><span class="shell-texto">{e.texto}</span></a>
+            </li>
+          ))}
+        </ul>
+      </div>
+    ))}
+  </nav>
+  <div class="shell-pie">
+    <button class="shell-item" id="shell-colapsar" type="button" data-label="Expandir menú" aria-label="Contraer menú"><Fragment set:html={svg('contraer', 'shell-icono shell-flecha')} /><span class="shell-texto">Contraer</span></button>
+  </div>
+</aside>
+<script>
+  import '../../lib/shell/app';
+</script>

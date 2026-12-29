@@ -3,6 +3,7 @@
 // Acceso: perfiles.acceso_gestion = superadmin + 2FA (TOTP). Independiente del panel de Puestos.
 // La seguridad real esta en la base (RLS con aal2); esta pagina solo la refleja.
 import '../../styles/admin.css';
+import AppShell from '../../components/shell/AppShell.astro';
 ---
 <!doctype html>
 <html lang="es">
@@ -18,6 +19,7 @@ import '../../styles/admin.css';
   <title>Matriz de socios · PROMASA</title>
 </head>
 <body>
+  <AppShell />
   <!-- LOGIN -->
   <div id="login" class="login" hidden>
     <form id="login-form" class="card">
@@ -63,7 +65,6 @@ import '../../styles/admin.css';
   <div id="dash" class="wrap" hidden>
     <header class="top">
       <div class="brand">PROMASA <small>Matriz de socios · Gestión</small></div>
-      <nav class="nav"><a href="/gestion/matriz" class="on">Matriz</a><a href="/gestion/documentos">Documentos</a><a href="/gestion/firmas">Firmas</a></nav>
       <div class="account">
         <span id="who" class="badge-admin">—</span>
         <span class="badge-2fa" id="badge-2fa" hidden>🔒 2FA</span>

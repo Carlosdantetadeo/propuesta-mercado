@@ -1,0 +1,78 @@
+/* Barra lateral (app shell). Oscura, con los colores de admin.css: --ink de fondo, --brand para la opción activa. */
+:root{--shell-w:236px;--shell-mini:66px;--shell-bg:#162019;--shell-txt:#c9d2cc;--shell-tenue:#8f9b94;--shell-hover:#ffffff12;--shell-on:#ffffff1f}
+
+html.shell-on body{padding-left:var(--shell-w);transition:padding-left .18s ease}
+html.shell-on.shell-mini body{padding-left:var(--shell-mini)}
+
+.shell{position:fixed;inset:0 auto 0 0;z-index:60;width:var(--shell-w);display:flex;flex-direction:column;background:var(--shell-bg);color:var(--shell-txt);font-family:'Inter',system-ui,sans-serif;border-right:1px solid #0b100d;transition:width .18s ease}
+.shell[hidden],.shell-hamburguesa[hidden],.shell-fondo[hidden]{display:none}
+.shell ul{list-style:none;margin:0;padding:0}
+
+.shell-cab{display:flex;align-items:center;height:60px;padding:0 14px;border-bottom:1px solid #ffffff10;flex:none}
+.shell-logo{display:flex;align-items:center;gap:10px;color:#fff;text-decoration:none;font-family:'Oswald','Inter',sans-serif;font-weight:600;font-size:18px;letter-spacing:.06em;border-radius:8px;padding:4px}
+.shell-logo-m{display:grid;place-items:center;width:30px;height:30px;border-radius:8px;background:var(--brand,#EE7326);color:#fff;font-size:16px;flex:none}
+
+.shell-nav{flex:1;padding:10px 10px 6px;overflow:visible}  /* visible: el submenú flota a la derecha */
+.shell-seccion{margin-top:12px}
+.shell-seccion[hidden]{display:none}
+.shell-titulo{font-size:10.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--shell-tenue);padding:0 10px 6px;white-space:nowrap}
+.shell li[hidden]{display:none}
+
+.shell-item{position:relative;display:flex;align-items:center;gap:12px;width:100%;min-height:40px;padding:0 10px;margin:1px 0;border:0;border-radius:9px;background:none;color:var(--shell-txt);font:500 13.5px/1.2 'Inter',system-ui,sans-serif;text-decoration:none;text-align:left;cursor:pointer;white-space:nowrap}
+.shell-item:hover{background:var(--shell-hover);color:#fff}
+.shell-item.on{background:var(--shell-on);color:#fff;font-weight:700}
+.shell-item.on::before{content:'';position:absolute;left:-10px;top:8px;bottom:8px;width:3px;border-radius:0 3px 3px 0;background:var(--brand,#EE7326)}
+.shell-icono{flex:none}
+.shell-item.on .shell-icono{color:var(--brand,#EE7326)}
+.shell-texto{overflow:hidden;text-overflow:ellipsis}
+.shell-chevron{margin-left:auto;flex:none;opacity:.7}
+.shell-item:focus-visible,.shell-subitem:focus-visible,.shell-logo:focus-visible,.shell-hamburguesa:focus-visible{outline:2px solid var(--brand,#EE7326);outline-offset:2px}
+
+/* submenú flotante */
+.shell-grupo{position:relative}
+.shell-flyout{position:absolute;left:calc(100% + 12px);top:-6px;min-width:200px;padding:6px!important;background:#1f2b23;border:1px solid #ffffff14;border-radius:11px;box-shadow:0 12px 32px #0006;z-index:70}
+.shell-flyout[hidden]{display:none}
+.shell-flyout::before{content:'';position:absolute;left:-14px;top:0;bottom:0;width:14px}  /* puente para no perder el hover */
+.shell-fly-titulo{font-size:10.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--shell-tenue);padding:6px 10px 4px}
+.shell-subitem{display:block;padding:9px 10px;border-radius:7px;color:var(--shell-txt);font:500 13.5px/1.2 'Inter',system-ui,sans-serif;text-decoration:none;white-space:nowrap}
+.shell-subitem:hover{background:var(--shell-hover);color:#fff}
+.shell-subitem.on{background:var(--shell-on);color:#fff;font-weight:700;box-shadow:inset 3px 0 0 var(--brand,#EE7326)}
+
+.shell-pie{flex:none;padding:8px 10px 12px;border-top:1px solid #ffffff10}
+.shell-flecha{transition:transform .18s ease}
+
+/* contraída: solo íconos, con tooltip */
+@media (min-width:901px){
+  html.shell-mini .shell{width:var(--shell-mini)}
+  html.shell-mini .shell .shell-texto{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  html.shell-mini .shell-cab{padding:0 14px;justify-content:center}
+  html.shell-mini .shell-titulo{height:1px;padding:0;margin:0 10px 8px;background:#ffffff14}
+  html.shell-mini .shell-item{justify-content:center;padding:0}
+  html.shell-mini .shell-chevron{position:absolute;right:2px;width:12px}
+  html.shell-mini .shell-flecha{transform:rotate(180deg)}
+  html.shell-mini .shell-item[data-label]:hover::after,html.shell-mini .shell-item[data-label]:focus-visible::after{content:attr(data-label);position:absolute;left:calc(100% + 12px);top:50%;transform:translateY(-50%);padding:6px 10px;border-radius:7px;background:#0b100d;color:#fff;font:600 12.5px/1 'Inter',system-ui,sans-serif;white-space:nowrap;box-shadow:0 6px 18px #0005;pointer-events:none;z-index:80}
+  html.shell-mini .shell-item[aria-expanded="true"]::after{display:none}
+  html:not(.shell-mini) #shell-colapsar[data-label]::after{display:none}
+}
+
+/* saltar al contenido (visible solo con teclado) */
+.shell-saltar{position:fixed;left:12px;top:-60px;z-index:90;padding:10px 14px;border-radius:9px;background:var(--brand,#EE7326);color:#fff;font:700 13px 'Inter',system-ui,sans-serif;text-decoration:none}
+.shell-saltar:focus{top:12px}
+
+/* móvil: panel deslizable con botón hamburguesa */
+.shell-hamburguesa{display:none}
+@media (max-width:900px){
+  html.shell-on body{padding-left:0}
+  .shell{width:min(84vw,280px);transform:translateX(-102%);transition:transform .2s ease;box-shadow:none}
+  html.shell-abierto .shell{transform:none;box-shadow:0 0 40px #0007}
+  .shell-hamburguesa{position:fixed;left:10px;top:10px;z-index:55;display:grid;place-items:center;width:40px;height:40px;border:1px solid var(--line,#e5eae2);border-radius:10px;background:#fff;color:var(--ink,#162019);cursor:pointer;box-shadow:0 2px 8px #16201914}
+  html.shell-on header.top,html.shell-on .ag-top{padding-left:52px}
+  .shell-nav{overflow-y:auto}
+  .shell-fondo{position:fixed;inset:0;z-index:58;background:#0b100d73}
+  .shell-flyout{position:static;min-width:0;margin:2px 0 6px 32px;background:none;border:0;box-shadow:none;padding:0!important}
+  .shell-flyout::before,.shell-fly-titulo{display:none}
+  .shell-grupo button[aria-expanded="true"] .shell-chevron{transform:rotate(90deg)}
+  .shell-pie{display:none}
+}
+@media (prefers-reduced-motion:reduce){.shell,.shell-flecha,html.shell-on body{transition:none}}
+@media print{.shell,.shell-hamburguesa,.shell-fondo,.shell-saltar{display:none!important}html.shell-on body{padding-left:0!important}}

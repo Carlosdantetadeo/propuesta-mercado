@@ -3,6 +3,7 @@
 // (la base lo filtra con RLS; esta página solo muestra lo que la base entrega). Usa la sesión de /agente.
 import '../../styles/admin.css';
 import '../../styles/agente.css';
+import AppShell from '../../components/shell/AppShell.astro';
 ---
 <!doctype html>
 <html lang="es">
@@ -17,10 +18,10 @@ import '../../styles/agente.css';
   <title>Uso del agente · PROMASA</title>
 </head>
 <body class="ag-body">
+  <AppShell gate="uso-app" />
   <div class="uso">
     <header class="ag-top">
       <div class="brand">PROMASA <small>Uso del agente</small></div>
-      <div class="ag-acciones"><a class="btn sm" href="/admin/indicadores">Indicadores</a><a class="btn sm" href="/agente">Agente</a></div>
     </header>
     <p id="uso-msg" class="uso-msg">Cargando…</p>
     <section id="uso-app" hidden>

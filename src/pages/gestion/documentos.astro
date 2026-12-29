@@ -4,6 +4,7 @@
 // Los comerciales no ven la matriz: buscan con DNI/telefono enmascarados y cada
 // emision queda registrada (documento_datos). El Word editable es solo para admin.
 import '../../styles/admin.css';
+import AppShell from '../../components/shell/AppShell.astro';
 ---
 <!doctype html>
 <html lang="es">
@@ -19,6 +20,7 @@ import '../../styles/admin.css';
   <title>Documentos · PROMASA</title>
 </head>
 <body>
+  <AppShell />
   <div id="login" class="login" hidden>
     <form id="login-form" class="card">
       <div class="brand" style="margin-bottom:14px">PROMASA <small>Documentos para firmar</small></div>
@@ -34,7 +36,6 @@ import '../../styles/admin.css';
   <div id="dash" class="wrap" hidden>
     <header class="top">
       <div class="brand">PROMASA <small>Documentos para firmar</small></div>
-      <nav class="nav"><a href="/gestion/matriz" data-solo-admin hidden>Matriz</a><a href="/gestion/documentos" class="on">Documentos</a><a href="/gestion/firmas">Firmas</a></nav>
       <div class="account">
         <span id="who" class="badge-admin">—</span>
         <button id="btn-constancias" class="btn sm primary">Constancias en bloque</button>
