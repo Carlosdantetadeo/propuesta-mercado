@@ -86,6 +86,7 @@ async function entrar() {
   show('login', false); show('dash');
   // enlace a Tablas de mercado (202612230003); consulta aparte: si la migracion falta, no afecta
   show('link-puestos', perfil.rol === 'admin');
+  sb.from('perfiles').select('acceso_gestion').eq('id', uid!).maybeSingle().then(({ data: g }) => show('link-matriz', (g as any)?.acceso_gestion === 'superadmin'));
   sb.from('perfiles').select('subir_tablas').eq('id', uid!).maybeSingle().then(({ data: t }) => show('link-tablas', !!(t as any)?.subir_tablas));
   try {
     const d = await leerIndicadores(sb);

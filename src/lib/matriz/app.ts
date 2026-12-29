@@ -47,7 +47,7 @@ async function boot() {
 async function despuesDeLogin() {
   const sb = supabase!;
   const uid = (await sb.auth.getUser()).data.user?.id;
-  const { data: perfil } = await sb.from('perfiles').select('acceso_gestion').eq('id', uid!).maybeSingle();
+  const { data: perfil } = await sb.from('perfiles').select('acceso_gestion,sin_2fa').eq('id', uid!).maybeSingle();
   // los comerciales no ven la matriz: van directo a Documentos
   if (perfil?.acceso_gestion === 'comercial') { location.href = '/gestion/documentos'; return; }
   if (perfil?.acceso_gestion !== 'superadmin') {
@@ -56,7 +56,7 @@ async function despuesDeLogin() {
     return err('login-err', 'Tu cuenta no tiene acceso a Gestión. Pídeselo al superadministrador.');
   }
   const { data: aal } = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
-  if (aal?.currentLevel === 'aal2') return entrarOVolver();
+  if (aal?.currentLevel === 'aal2' || (perfil as { sin_2fa?: boolean }).sin_2fa) return entrarOVolver();   // sin_2fa: exenta (202612290002)
   const { data: factores } = await sb.auth.mfa.listFactors();
   const verificado = factores?.totp.find(f => f.status === 'verified');
   show('login', false);

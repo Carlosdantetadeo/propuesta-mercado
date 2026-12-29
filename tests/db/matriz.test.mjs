@@ -69,6 +69,8 @@ before(async () => {
   await db.exec(await readFile('supabase/migrations/202612260002_usar_agente.sql', 'utf8'));
   await db.exec(await readFile('supabase/migrations/202612270001_sincronizar_plano_tabla.sql', 'utf8'));
   await db.exec(await readFile('supabase/migrations/202612270002_agente_modelo.sql', 'utf8'));
+  await db.exec(await readFile('supabase/migrations/202612290001_tabla_guardar_delete_where.sql', 'utf8'));
+  await db.exec(await readFile('supabase/migrations/202612290002_superadmin_sin_2fa.sql', 'utf8'));
   U.lector = '40000000-0000-4000-8000-000000000004';
   for (const [k, uid] of Object.entries(U)) {
     await db.query('insert into auth.users values($1)', [uid]);
@@ -725,4 +727,19 @@ test('modelo del agente: lo lee quien usa el agente, lo cambia solo el tablero c
   await rejects(as('lector', 'select * from agente_config'), /permission denied/);
   await as('lector', "select public.agente_elegir_modelo('claude-haiku-5-5')");
   await db.query('update perfiles set usar_agente=false');
+});
+
+test('superadmin sin 2FA: solo la cuenta marcada con sin_2fa entra sin 2FA, y no puede marcarse sola', async () => {
+  await rejects(as('admin2', 'update perfiles set sin_2fa=true where id=auth.uid()'), /permission denied/);
+  await db.query('update perfiles set sin_2fa=true where id=$1', [U.admin2]);       // sin superadmin no da nada
+  assert.equal((await as('admin2', 'select * from socios', [], false)).rows.length, 0);
+  await db.query("update perfiles set acceso_gestion='superadmin' where id=$1", [U.admin2]);
+  try {
+    const conDosPasos = (await as('editor', 'select * from socios')).rows.length;
+    assert.ok(conDosPasos > 0);
+    assert.equal((await as('admin2', 'select * from socios', [], false)).rows.length, conDosPasos);   // ve lo mismo que un superadmin con 2FA
+    assert.equal((await as('editor', 'select * from socios', [], false)).rows.length, 0);   // los demás siguen con 2FA
+  } finally {
+    await db.query('update perfiles set acceso_gestion=null, sin_2fa=false where id=$1', [U.admin2]);
+  }
 });
