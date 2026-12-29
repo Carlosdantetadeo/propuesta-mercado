@@ -5,6 +5,7 @@ import { supabase } from '../supabase';
 import { irAlAgenteSiEsSoloAgente } from '../gestion/solo-agente';
 import { aMarkdown, cambiosHistorial, celdasDeMd, comparar, contar, corteDeNombre, leerFilas, porLiberar, type Comparativo, type Fila, type Tabla } from './mercado';
 import { informeHTML } from './informe';
+import { carpetaGuardada, descargar, elegirCarpeta, guardarRespaldo, respaldoSoportado, rutaRespaldo } from './respaldo';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const show = (id: string, on = true) => { $(id).hidden = !on; };
@@ -163,12 +164,35 @@ async function pintarPorLiberar(base: Tabla) {
 }
 
 $('btn-md').addEventListener('click', () => {
-  const corte = ddmm($<HTMLInputElement>('corte').value);
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([aMarkdown(nueva!.tabla, corte)], { type: 'text/markdown;charset=utf-8' }));
-  a.download = `TABLA_DE_MERCADO_1028_actualizado_${corte}.md`; a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  const fecha = $<HTMLInputElement>('corte').value;
+  descargar(aMarkdown(nueva!.tabla, ddmm(fecha)), rutaRespaldo(fecha).archivo);
 });
+
+// ------------------------------------------------------------------ carpeta de respaldo (.md por mes)
+async function pintarCarpeta() {
+  const el = $('carpeta-info');
+  if (!respaldoSoportado()) { el.textContent = 'Respaldo: este navegador no deja elegir carpeta; al guardar, el .md se descarga.'; show('btn-carpeta', false); return; }
+  const h = await carpetaGuardada();
+  el.innerHTML = h ? `Respaldo del .md en <b>${esc(h.name)}</b>/MES/` : 'Respaldo del .md: elige la carpeta "trabajo JOHANA mejorado".';
+  $('btn-carpeta').textContent = h ? 'Cambiar carpeta' : 'Elegir carpeta';
+}
+$('btn-carpeta').addEventListener('click', async () => {
+  try { await elegirCarpeta(); await pintarCarpeta(); toast('Carpeta de respaldo guardada'); }
+  catch (err: any) { if (err?.name !== 'AbortError') avisos([err?.message || String(err)]); }
+});
+void pintarCarpeta();
+
+/** Escribe el .md en la carpeta del mes. Va al inicio del clic (el navegador solo pide permiso dentro de un clic). */
+async function respaldar(fecha: string): Promise<string> {
+  try {
+    const r = await guardarRespaldo(aMarkdown(nueva!.tabla, ddmm(fecha)), fecha);
+    await pintarCarpeta();
+    return 'ruta' in r ? `Respaldo: <b>${esc(r.ruta)}</b>.` : `Respaldo: se descargó <b>${esc(r.descargado)}</b>; muévelo a la carpeta del mes.`;
+  } catch (err: any) {
+    return err?.name === 'AbortError' ? '⚠️ No se eligió carpeta: el .md no se respaldó (usa "Descargar .md").'
+      : `⚠️ No se pudo respaldar el .md: ${esc(err?.message || err)} (usa "Descargar .md").`;
+  }
+}
 
 $('btn-pdf').addEventListener('click', () => {
   const t = document.title;
@@ -180,11 +204,12 @@ $('btn-pdf').addEventListener('click', () => {
 $('btn-guardar').addEventListener('click', async () => {
   const btn = $('btn-guardar') as HTMLButtonElement;
   btn.disabled = true;
+  const respaldo = await respaldar($<HTMLInputElement>('corte').value);
   const { data, error } = await supabase!.rpc('tabla_mercado_guardar', {
     p_fecha: $<HTMLInputElement>('corte').value, p_archivo: nueva!.archivo,
     p_filas: nueva!.tabla.filas, p_cambios: cambiosHistorial(resultado!.comp),
   });
-  if (error) { btn.disabled = false; avisos(['No se pudo guardar: ' + error.message]); return; }
+  if (error) { btn.disabled = false; avisos(['No se pudo guardar: ' + error.message]); $('res-info').innerHTML = respaldo; return; }
   const d = data as any;
   baseGuardada = { tabla: nueva!.tabla, fecha: d.fecha, archivo: d.archivo };
   pintarBase();
@@ -192,7 +217,7 @@ $('btn-guardar').addEventListener('click', async () => {
   // el panel de Puestos (fuente del tablero y del agente) queda igual a la tabla; los eliminados salen del plano
   const sync = await supabase!.rpc('sincronizar_plano_tabla');
   if (sync.error) {
-    $('res-info').innerHTML = `Guardado el corte del <b>${ddmm(d.fecha)}</b>, pero <b>no se pudo actualizar el plano</b>: ${esc(sync.error.message)}`;
+    $('res-info').innerHTML = `Guardado el corte del <b>${ddmm(d.fecha)}</b>, pero <b>no se pudo actualizar el plano</b>: ${esc(sync.error.message)}<br>${respaldo}`;
     toast('Tabla guardada; el plano no se actualizó');
     return;
   }
@@ -204,7 +229,7 @@ $('btn-guardar').addEventListener('click', async () => {
   ].filter(Boolean);
   $('res-info').innerHTML = `Guardado el corte del <b>${ddmm(d.fecha)}</b> y <b>plano actualizado</b>: ${n(r.actualizados)} puestos cambiaron de estado y ${n(r.eliminados)} eliminados salieron del plano. ` +
     `Plano ahora: <b>${n(pl.vendidos)} ocupados · ${n(pl.disponibles)} disponibles · ${n(pl.bloqueados)} bloqueados${pl.separados ? ` · ${n(pl.separados)} separados` : ''} = ${n(pl.total)}</b>.` +
-    (avisosPlano.length ? `<br>⚠️ ${avisosPlano.join('<br>⚠️ ')}` : '');
+    (avisosPlano.length ? `<br>⚠️ ${avisosPlano.join('<br>⚠️ ')}` : '') + `<br>${respaldo}`;
   toast('Tabla guardada y plano actualizado');
   show('liberar-card', false);   // ya no hay nada que liberar a mano: el plano quedó igual a la tabla
 });

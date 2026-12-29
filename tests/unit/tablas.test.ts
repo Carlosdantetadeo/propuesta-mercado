@@ -91,3 +91,12 @@ test('puestos por liberar: disponibles en la tabla que el plano tiene vendidos o
     { codigo: 'A-290', codigo_plano: 'V-290', rubro: 'POLLO', estado_plano: 'separado', titular_anterior: 'ANA RUIZ' },
   ]);
 });
+
+test('respaldo del .md: carpeta del mes y nombre según la fecha de corte', async () => {
+  const { rutaRespaldo, esCarpetaDeMes } = await import('../../src/lib/tablas/respaldo');
+  assert.deepEqual(rutaRespaldo('2026-12-28'), { mes: 'DICIEMBRE', archivo: 'TABLA_DE_MERCADO_1028_actualizado_28-12.md' });
+  assert.deepEqual(rutaRespaldo('2027-01-05'), { mes: 'ENERO', archivo: 'TABLA_DE_MERCADO_1028_actualizado_05-01.md' });
+  assert.equal(rutaRespaldo('2027-09-10').mes, 'SETIEMBRE');
+  assert.ok(esCarpetaDeMes('Diciembre') && esCarpetaDeMes('SEPTIEMBRE'));
+  assert.ok(!esCarpetaDeMes('trabajo JOHANA mejorado'));
+});
